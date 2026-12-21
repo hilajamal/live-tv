@@ -9,7 +9,9 @@
   var PLAYLIST = function (code) { return 'https://iptv-org.github.io/iptv/countries/' + code.toLowerCase() + '.m3u'; };
   var FLAG = function (code) { return 'https://flagcdn.com/w160/' + code.toLowerCase() + '.png'; };
   var DEFAULT_COUNTRY = 'IL';
-  var PREVIEW_DELAY = 600;   // ms of focus before the hero preview starts
+  var PREVIEW_DELAY = 300;   // ms of rest on a channel before its live preview starts (its picture is shown at once)
+  var keyAt = 0;             // last key press: heavy background work waits until the remote rests
+  function idleFor(ms) { return Date.now() - keyAt >= ms; }
   var STALL_TIMEOUT = 8000;  // ms without playback before trying the next source
 
   var CAT_HE = {
@@ -501,6 +503,7 @@
   var ltrim = load('tv.ltrim', null) || {}, trimQ = [], trimBusy = false, trimSaveT = null;
   function queueTrim(u) { if (ltrim[u] === undefined && trimQ.indexOf(u) < 0) { trimQ.push(u); if (!trimBusy) nextTrim(); } }
   function nextTrim() {
+    if (!idleFor(900)) { trimBusy = true; setTimeout(nextTrim, 500); return; }   // never while the user is moving around
     var u = trimQ.shift(); if (!u) { trimBusy = false; return; }
     trimBusy = true;
     var im = new Image(); im.crossOrigin = 'anonymous';
@@ -589,13 +592,18 @@
     ensureRendered();
   }
   // only fill tracks near the focused row (keeps big countries fast on TV hardware)
-  function ensureRendered() {
-    var secs = rowsEl.children;
+  var farT = null, arrowAt = 0;
+  function ensureRendered(far) {
+    var secs = rowsEl.children, later = false;
     for (var i = 0; i < rows.length; i++) {
-      var near = isTouch || Math.abs(i - focus.r) <= 2;
-      if (near && !rendered[i]) { secs[i].querySelector('.track').innerHTML = rows[i].items.map(cardHTML).join(''); rendered[i] = true; }
+      var d = Math.abs(i - focus.r), near = isTouch || d <= 2;
+      if (near && !rendered[i]) {
+        if (d === 2 && !far && Date.now() - arrowAt < 60) { later = true; continue; }   // moving with the arrows: two rows away is drawn once the remote rests
+        secs[i].querySelector('.track').innerHTML = rows[i].items.map(cardHTML).join(''); rendered[i] = true;
+      }
       else if (!near && rendered[i]) { secs[i].querySelector('.track').innerHTML = ''; rendered[i] = false; }
     }
+    if (later) { clearTimeout(farT); farT = setTimeout(function farRows() { if (!idleFor(400)) { farT = setTimeout(farRows, 300); return; } ensureRendered(true); }, 350); }
   }
   function refreshCards() { rendered = {}; ensureRendered(); applyFocus(); }
 
@@ -608,9 +616,10 @@
     each('.row.active', function (el) { el.classList.remove('active'); });
     if (focus.zone === 'top') {
       document.querySelectorAll('.top-btn')[focus.top].classList.add('focus');
+      placeRing(-1);
       return;
     }
-    if (!rows.length) return;
+    if (!rows.length) { placeRing(-1); return; }
     ensureRendered();
     rowsEl.style.transform = 'translateY(' + (-focus.r * ROW_H) + 'px)';
     var sec = rowsEl.children[focus.r]; if (!sec) return;
@@ -621,7 +630,27 @@
     var card = track.children[focus.c]; if (card) card.classList.add('focus');
     each('.card.picked', function (el) { el.classList.remove('picked'); });
     if (picked) each('.card', function (el) { if (el.getAttribute('data-k') === picked.key && el.closest('.row') === sec) el.classList.add('picked'); });
-    showHero(focusedChannel());
+    placeRing(focus.c - off / STEP);
+    heroSoon();
+  }
+  // one focus frame for the whole screen: drawn once, then only slid (the TV never repaints a glow or a shadow)
+  var ring = null;
+  function placeRing(slot) {
+    if (!ring) { ring = document.createElement('div'); ring.id = 'fring'; $('rows-viewport').appendChild(ring); }
+    var on = slot >= 0 && focus.zone === 'rows' && !picked && !isTouch && mode !== 'player' && !!rows.length;
+    ring.className = on ? 'on' : '';
+    if (on) ring.style.transform = 'translateX(' + (-slot * STEP) + 'px)';
+  }
+  // a key press only moves the focus; the texts, the picture and the preview follow right after that frame is on screen.
+  // holding an arrow: they wait until it is let go, so the row keeps gliding
+  var heroT = null, moveAt = 0;
+  function heroSoon() {
+    var now = Date.now(), quick = now - moveAt < 170; moveAt = now;
+    clearTimeout(heroT);
+    heroT = setTimeout(function () {
+      var raf = window.requestAnimationFrame || function (f) { setTimeout(f, 16); };
+      raf(function () { setTimeout(function () { showHero(focusedChannel()); }, 0); });
+    }, quick ? 200 : 0);
   }
 
   var previewT;
@@ -644,7 +673,7 @@
       he.style.display = '';
     } else { he.innerHTML = ''; he.style.display = 'none'; }
     if (mode !== 'browse') return;
-    warm(ch); warmAround(rows[focus.r] && rows[focus.r].items, ch);
+    restSoon(ch);
     clearTimeout(previewT);
     if (current && current.key === ch.key) return;
     setStageLogo(ch);
@@ -667,7 +696,67 @@
     if (nn && nn.next) h += '<div class="rn-next">אחר כך ' + hhmm(nn.next.s) + ' · ' + esc(nn.next.t) + '</div>';
     el.innerHTML = h;
   }
+  // ---------- an instant picture on the big screen while the live preview loads ----------
+  function picOf(ch) {
+    var nn = nowNext(ch), u = nn && nn.now && nn.now.i || '';
+    return u.replace(/dstw=\d+/, 'dstw=960').replace(/dsth=\d+/, 'dsth=540');
+  }
+  var picCache = {};
+  function prePic(u) {                                       // fetch and decode ahead, so showing it costs nothing
+    if (!u || picCache[u]) return;
+    var im = new Image(); picCache[u] = im; im.src = u;
+    if (im.decode) im.decode().catch(function () {});
+    var ks = Object.keys(picCache); if (ks.length > 40) delete picCache[ks[0]];
+  }
+  var frames = {}, frameKeys = [], frameBad = 0;
+  function stagePic(ch) {
+    var img = $('stage-pic'), cv = $('stage-frame');
+    if (!img) return;
+    stage.classList.remove('pic'); img.classList.remove('show'); cv.classList.remove('show');
+    img.removeAttribute('data-k');
+    if (!ch || ch.radio || mode !== 'browse') return;
+    var f = frames[ch.key];
+    if (f && Date.now() - f.t < 5 * 60e3) {
+      try { cv.getContext('2d').drawImage(f.c, 0, 0, cv.width, cv.height); cv.classList.add('show'); stage.classList.add('pic'); return; } catch (e) {}
+    }
+    var u = picOf(ch); if (!u) return;
+    img.setAttribute('data-k', ch.key);
+    img.onload = function () { if (img.getAttribute('data-k') === ch.key) { img.classList.add('show'); stage.classList.add('pic'); } };
+    img.onerror = function () { img.removeAttribute('data-k'); };
+    if (img.getAttribute('src') !== u) img.src = u; else if (img.complete && img.naturalWidth) img.onload();
+  }
+  // while a preview plays (and the remote rests), keep a small copy of its picture for coming back to that channel
+  function grabFrame() {
+    if (frameBad > 2 || mode !== 'browse' || !current || current.radio || current.vod || !video.videoWidth || !stage.classList.contains('playing') || video.classList.contains('switching') || !idleFor(900) || document.hidden) return;
+    try {
+      var f = frames[current.key] || { c: document.createElement('canvas') };
+      f.c.width = 384; f.c.height = 216;
+      var g = f.c.getContext('2d'); g.drawImage(video, 0, 0, 384, 216);
+      var px = g.getImageData(0, 0, 384, 216).data, lit = 0;
+      for (var i = 0; i < px.length; i += 4 * 97) if (px[i] + px[i + 1] + px[i + 2] > 60) lit++;
+      if (lit < 20) { frameBad++; return; }                   // black: this TV doesn't hand out its video picture (or a black scene)
+      frameBad = 0; f.t = Date.now(); frames[current.key] = f;
+      var k = frameKeys.indexOf(current.key); if (k >= 0) frameKeys.splice(k, 1);
+      frameKeys.push(current.key);
+      if (frameKeys.length > 10) delete frames[frameKeys.shift()];
+    } catch (e) {}                                            // a source that doesn't allow reading its picture
+  }
+  setInterval(grabFrame, 2500);
+  // resting on a channel: its address is looked up, the neighbours' pictures are fetched
+  var restT = null;
+  function restSoon(ch) {
+    clearTimeout(restT);
+    warm(ch);
+    restT = setTimeout(function () {
+      if (mode !== 'browse' || focusedChannel() !== ch) return;
+      var list = rows[focus.r].items, i = list.indexOf(ch);
+      [list[i + 1], list[i - 1], list[i + 2], list[i - 2]].forEach(function (c) { if (c) prePic(picOf(c)); });
+      var up = rows[focus.r - 1], dn = rows[focus.r + 1];
+      [up, dn].forEach(function (r) { var c = r && r.items[Math.min(focus.c, r.items.length - 1)]; if (c) prePic(picOf(c)); });
+    }, 250);
+  }
   function setStageLogo(ch) {
+    stagePic(ch);
     renderRadioNow(ch);
     var img = $('stage-logo'), mono = $('stage-mono');
     stage.style.background = 'radial-gradient(circle at 50% 40%,hsl(' + hue(ch.name) + ',45%,22%),#000 75%)';
@@ -979,6 +1068,10 @@
     delete dead[current.key];
     if (goodSrc[current.key] !== order[srcPos]) { goodSrc[current.key] = order[srcPos]; save('tv.goodSrc', goodSrc); }
     if (mode === 'player') { warmAround(currentList, current, true); keepWarm(); }
+    else if (mode === 'browse' && !current.radio) {
+      var bc = current;
+      setTimeout(function () { if (current === bc && mode === 'browse') { warmAround(rows[focus.r] && rows[focus.r].items, bc, true); grabFrame(); } }, 1200);
+    }
     applyQuality();
     updateRes();
     warmRadioNeighbours();
@@ -1694,6 +1787,7 @@
   window.tvKey = function (code) { handleKey({ keyCode: code, repeat: false, preventDefault: function () {} }); };
   document.addEventListener('keydown', handleKey);
   function handleKey(e) {
+    keyAt = Date.now();
     if (document.activeElement && document.activeElement.id === 'vod-q') { vodTyping(e); return; }
     var k = e.keyCode;
     if (k === 461) k = K.BACK_ESC;                                   // LG webOS back key
@@ -1779,6 +1873,7 @@
     var row = rows[focus.r];
     if (k === K.LEFT) focus.c = Math.min(row.items.length - 1, focus.c + 1);   // RTL: left = next
     if (k === K.RIGHT) focus.c = Math.max(0, focus.c - 1);
+    arrowAt = Date.now();
     if (k === K.DOWN || k === K.CH_DOWN) { if (focus.r < rows.length - 1) { focus.r++; focus.c = Math.min(focus.c, rows[focus.r].items.length - 1); } }
     if (k === K.UP || k === K.CH_UP) { if (focus.r > 0) { focus.r--; focus.c = Math.min(focus.c, rows[focus.r].items.length - 1); } else focus.zone = 'top'; }
     applyFocus();

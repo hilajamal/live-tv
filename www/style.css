@@ -25,6 +25,13 @@ button{font:inherit;color:inherit;background:none;border:0}
 .b1{width:900px;height:900px;background:#8e1d44;top:-420px;left:-200px;animation:drift1 38s ease-in-out infinite alternate}
 .b2{width:800px;height:800px;background:var(--cool);bottom:-460px;right:-160px;opacity:.28;animation:drift2 44s ease-in-out infinite alternate}
 .b3{width:520px;height:520px;background:var(--accent2);top:160px;left:640px;opacity:.12;animation:drift1 52s ease-in-out infinite alternate-reverse}
+/* TVs (not phones/computers): the glows are painted once instead — moving blurred blobs kept the TV redrawing the whole screen */
+html:not(.touch) .blob{display:none}
+html:not(.touch) .bg{background:
+  radial-gradient(circle 570px at 250px 30px,rgba(142,29,68,.38) 0,rgba(142,29,68,.34) 50%,rgba(142,29,68,.19) 79%,rgba(142,29,68,0) 100%),
+  radial-gradient(circle 520px at calc(100% - 240px) calc(100% + 60px),rgba(90,24,56,.28) 0,rgba(90,24,56,.25) 50%,rgba(90,24,56,.14) 77%,rgba(90,24,56,0) 100%),
+  radial-gradient(circle 380px at 900px 420px,rgba(232,176,122,.12) 0,rgba(232,176,122,.11) 45%,rgba(232,176,122,.06) 68%,rgba(232,176,122,0) 100%)}
+html:not(.touch) .grain{mix-blend-mode:normal;opacity:.6}
 @keyframes drift1{to{transform:translate(260px,140px)}}
 @keyframes drift2{to{transform:translate(-220px,-120px)}}
 .grain{position:absolute;top:0;right:0;bottom:0;left:0;background:repeating-linear-gradient(0deg,rgba(255,255,255,.018) 0 1px,transparent 1px 3px);mix-blend-mode:overlay}
@@ -86,13 +93,15 @@ body.player #osd.show{transform:none}
 
 /* rows */
 #rows-viewport{position:absolute;top:676px;left:0;right:0;bottom:0;overflow:hidden;-webkit-mask-image:linear-gradient(180deg,#000 75%,transparent)}
+html:not(.touch) #rows-viewport{-webkit-mask-image:none;mask-image:none}
+html:not(.touch) #rows-viewport::after{content:"";position:absolute;left:0;right:0;bottom:0;height:101px;background:linear-gradient(180deg,rgba(13,6,9,0),var(--ink));pointer-events:none;z-index:4}
 #rows{position:absolute;top:0;left:0;right:0;transition:transform .3s cubic-bezier(.2,.8,.2,1);will-change:transform}
 .row{height:var(--row-h);position:relative}
 .row-title{font-size:28px;font-weight:700;padding:0 80px;height:50px;display:flex;align-items:center;gap:14px;color:var(--dim);transition:color .2s}
 .row-title small{font-size:20px;font-weight:400;color:#5c616c}
 .row.active .row-title{color:var(--text)}
 .track{position:absolute;top:56px;right:80px;display:flex;gap:var(--gap);transition:transform .28s cubic-bezier(.2,.8,.2,1);will-change:transform}
-.card{flex:0 0 var(--card-w);height:var(--card-h);border-radius:18px;background:var(--panel);position:relative;overflow:hidden;transition:transform .18s,box-shadow .18s;border:2px solid var(--line)}
+.card{flex:0 0 var(--card-w);height:var(--card-h);border-radius:18px;background:var(--panel);position:relative;overflow:hidden;transition:transform .2s cubic-bezier(.2,.8,.2,1);border:2px solid var(--line)}
 .card .logo{position:absolute;top:18px;right:24px;bottom:44px;left:24px;display:flex;align-items:center;justify-content:center}
 .card .logo img{max-width:100%;max-height:100%;object-fit:contain}
 .card .mono{font-size:46px;font-weight:800;color:#fff}
@@ -101,7 +110,14 @@ body.player #osd.show{transform:none}
 .card .star{position:absolute;top:6px;right:12px;font-size:20px;color:var(--accent2);display:none}
 .card.is-fav .star{display:block}
 .card.dead{opacity:.35}
-.card.focus{transform:scale(1.1);border-color:#fff;box-shadow:0 18px 50px rgba(0,0,0,.7),0 0 0 4px rgba(194,51,95,.6);z-index:2}
+.card.focus{transform:scale(1.07);z-index:2}
+#fring{position:absolute;top:56px;right:80px;width:var(--card-w);height:var(--card-h);pointer-events:none;z-index:3;opacity:0;
+  transition:transform .28s cubic-bezier(.2,.8,.2,1),opacity .15s;will-change:transform}
+#fring.on{opacity:1}
+#fring::before{content:"";position:absolute;top:-14px;right:-17px;bottom:-14px;left:-17px;border-radius:28px;border:4px solid #fff;
+  box-shadow:0 0 0 1px rgba(0,0,0,.35),0 24px 48px -6px rgba(0,0,0,.75),inset 0 0 0 1px rgba(0,0,0,.25)}
+#fring::after{content:"";position:absolute;left:50%;bottom:-24px;width:44px;height:4px;margin-left:-22px;border-radius:2px;background:var(--accent)}
+html.touch #fring{display:none}
 .card.playing-now::before{content:"";position:absolute;bottom:38px;left:12px;width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent)}
 
 /* overlay */
@@ -772,3 +788,12 @@ html.pip-ok #tctrl .only-pip{display:inline-flex}
 #zs .zs-c{padding-right:36px}
 #zs .zs-cn{position:absolute;top:6px;right:9px;font-size:15px;font-weight:700;color:rgba(255,255,255,.75);line-height:1}
 #zs .zs-c.cur .zs-cn{color:#e8b07a;font-size:17px}
+
+/* the big screen: an instant picture (last frame seen on that channel, or what's on now) until the live preview plays */
+#stage-pic,#stage-frame{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .25s;pointer-events:none}
+#stage-pic.show,#stage-frame.show{opacity:1;transition:none}
+#stage.playing #stage-pic,#stage.playing #stage-frame{opacity:0;transition:opacity .3s}
+body:not(.player) #stage.pic #stage-logo,body:not(.player) #stage.pic #stage-mono{opacity:0;transition:none}
+body.player #stage-pic,body.player #stage-frame,html.touch #stage-pic,html.touch #stage-frame{display:none}
+html.tizen #stage-pic,html.tizen #stage-frame{transition:none!important}
+html.tizen #stage.playing #stage-pic,html.tizen #stage.playing #stage-frame{display:none}
