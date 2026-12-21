@@ -47,6 +47,11 @@ async def main():
         res['texts follow'] = (await pg.evaluate("document.getElementById('hero-title').textContent")).endswith(' %d' % n1)
         await pg.wait_for_timeout(2500)
         s = await pic(); res['live preview plays where you stop'] = s['playing']
+        await pg.wait_for_timeout(2000)
+        below = await pg.evaluate("""(()=>{const a=document.querySelector('.row.active'),cs=[...a.querySelectorAll('.card')],i=cs.indexOf(a.querySelector('.card.focus'));
+            const n=a.nextElementSibling,c=n&&n.querySelectorAll('.card');return c&&c.length?+c[Math.min(i,c.length-1)].querySelector('.name').textContent.split(' ').pop():-1})()""")
+        side = await num() + 1
+        res['neighbours made ready: right/left, then the row below'] = side in REQ and below in REQ
         # hold an arrow: nothing is started for the channels passed on the way
         first = await num(); t_hold = time.time()
         for i in range(12): await pg.keyboard.press('ArrowLeft'); await pg.wait_for_timeout(55)

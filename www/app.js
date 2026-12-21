@@ -1070,7 +1070,12 @@
     if (mode === 'player') { warmAround(currentList, current, true); keepWarm(); }
     else if (mode === 'browse' && !current.radio) {
       var bc = current;
+      // in turn, so nothing competes with the channel being watched: first right and left, then the channels above and below
       setTimeout(function () { if (current === bc && mode === 'browse') { warmAround(rows[focus.r] && rows[focus.r].items, bc, true); grabFrame(); } }, 1200);
+      setTimeout(function () {
+        if (current !== bc || mode !== 'browse' || focusedChannel() !== bc) return;
+        [rows[focus.r - 1], rows[focus.r + 1]].forEach(function (r) { var c = r && r.items[Math.min(focus.c, r.items.length - 1)]; if (c && !c.radio) warm(c, true); });
+      }, 2600);
     }
     applyQuality();
     updateRes();
