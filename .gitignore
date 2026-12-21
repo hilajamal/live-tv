@@ -8,3 +8,4 @@ www/bundle.html
 www/version.json
 android/hilatv.jks
 tests/*.png
+__pycache__/
