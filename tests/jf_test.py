@@ -35,9 +35,14 @@ async def main():
         res['focus starts on the server address'] = (await foc()) == 'url'
         await key('Enter'); await pg.wait_for_timeout(200)
         res['OK on a box lets you type'] = await ev("document.activeElement.id") == 'jfs-url'
-        await pg.keyboard.type(SRV); await key('Enter'); await pg.wait_for_timeout(300)
+        # the TV keyboard takes the bottom half: the screen keeps its size and the boxes move up
+        await pg.set_viewport_size({'width': 1920, 'height': 560}); await pg.wait_for_timeout(400)
+        res['keyboard up: screen not shrunk, box at the top'] = await ev("getComputedStyle(document.getElementById('app')).transform==='none' && document.getElementById('jfs').classList.contains('typing') && document.getElementById('jfs-url').getBoundingClientRect().bottom < 560")
+        await pg.set_viewport_size({'width': 1920, 'height': 1080}); await pg.wait_for_timeout(300)
+        await pg.keyboard.type(SRV.replace('http://', 'http//')); await key('Enter'); await pg.wait_for_timeout(300)   # typed without http/https
         res['typing done: moves to "get a code"'] = (await foc()) == 'qc'
         await key('Enter'); await pg.wait_for_timeout(1500)
+        res['address typed as http// (no colon): found the server (%s)' % await ev("document.getElementById('jfs-url').value")] = (await ev("document.getElementById('jfs-url').value")) == SRV
         res['Quick Connect code shown'] = (await ev("document.getElementById('jfs-code').textContent")) == '482 913'
         res['QR code shown'] = await ev("!!document.querySelector('#jfs-qr svg')")
         await pg.screenshot(path='jf_signin.png')

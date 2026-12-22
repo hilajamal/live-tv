@@ -863,3 +863,4 @@ html.touch .jfs-top h2{font-size:20px}
 html.touch #jfs input,html.touch .jfs-b{font-size:16px}
 html.touch .jfs-sub,html.touch .jfs-col p,html.touch .jfs-l{font-size:14px}
 .vc.tall .vt{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:17px;line-height:1.25;height:3.1em;padding:6px 8px}
+#jfs.typing{align-items:flex-start;padding-top:24px}

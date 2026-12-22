@@ -98,9 +98,16 @@
   var video = $('video'), stage = $('stage'), rowsEl = $('rows');
 
   // ---------- scale 1920x1080 stage to screen ----------
+  var fitW = 0, fitS = 1;
   function fit() {
     if (isTouch) return;
     var s = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+    // the TV's on-screen keyboard makes the window shorter: keep the size, keep the top in place (no tiny screen)
+    var ae = document.activeElement, typing = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA');
+    if (typing && fitW && window.innerWidth === fitW && s < fitS) {
+      var a0 = $('app'); a0.style.transform = Math.abs(fitS - 1) < 0.001 ? 'none' : 'scale(' + fitS + ')'; a0.style.top = '0px'; return;
+    }
+    fitW = window.innerWidth; fitS = s;
     var app = $('app');
     // a transform on an ancestor hides the hardware video layer on Samsung TVs: none when no scaling is needed
     app.style.transform = Math.abs(s - 1) < 0.001 ? 'none' : 'scale(' + s + ')';
@@ -2982,11 +2989,6 @@
   var jf = load('tv.jf', null);                      // { s: server, t: key, u: user id, n: user name, sn: server name }
   var jfDev = load('tv.jf.dev', null);
   if (!jfDev) { jfDev = 'hilatv-' + Math.random().toString(36).slice(2, 12); save('tv.jf.dev', jfDev); }
-  function jfNorm(u) {
-    u = (u || '').trim().replace(/\/+$/, '').replace(/\/web(\/.*)?$/i, '');
-    if (u && !/^https?:\/\//i.test(u)) u = 'http://' + u;
-    return u;
-  }
   function jfAuth(tok) {
     return 'MediaBrowser Client="Hila TV", Device="' + (isTizen ? 'Samsung TV' : isTouch ? 'Phone' : 'TV') + '", DeviceId="' + jfDev + '", Version="' + (window.APP_VER || '1') + '"' + (tok ? ', Token="' + tok + '"' : '');
   }
@@ -3176,6 +3178,8 @@
     if (el.tagName === 'INPUT') { el.focus(); try { el.click(); } catch (e) {} return; }       // the TV shows its keyboard
     jfsDo(el.getAttribute('data-f'));
   }
+  $('jfs').addEventListener('focusin', function (e) { if (e.target.tagName === 'INPUT') $('jfs').classList.add('typing'); });
+  $('jfs').addEventListener('focusout', function () { $('jfs').classList.remove('typing'); setTimeout(fit, 300); });
   function jfsTyping(e) {
     var k = e.keyCode; if (k === 461) k = K.BACK_ESC;
     if (k === K.ENTER || k === K.DOWN || k === 65376) {
@@ -3187,15 +3191,35 @@
     if (k === K.UP) { e.preventDefault(); document.activeElement.blur(); jfsKey(K.UP); return; }
     if (k === K.BACK_TIZEN || k === K.BACK_ESC || k === 65385) { e.preventDefault(); document.activeElement.blur(); jfsPaint(); }
   }
+  // the address as typed; without http/https: https first (a server on the internet), then http, then http on Jellyfin's port
+  function jfCandidates(raw) {
+    var u = (raw || '').replace(/\s+/g, '').replace(/^(https?)(?:[:;]+\/*|\/+)/i, '$1://').replace(/\/+$/, '').replace(/\/web(\/.*)?$/i, '');
+    if (/^https?:\/\/$/i.test(u)) u = '';
+    if (!u) return [];
+    if (/^https?:\/\//i.test(u)) return [u];
+    var hostHasPort = /^[^\/]+:\d+/.test(u), out = ['https://' + u, 'http://' + u];
+    if (!hostHasPort && u.indexOf('/') < 0) out.push('http://' + u + ':8096');
+    return out;
+  }
   function jfsServer() {
-    var base = jfNorm($('jfs-url').value);
-    if (!base) { jfsMsg('כתבו קודם את כתובת השרת', true); jfs.f = 0; jfsPaint(); return Promise.reject(); }
-    if (location.protocol === 'https:' && /^http:/i.test(base)) { jfsMsg('בדפדפן אי אפשר להתחבר לשרת בכתובת http. התחברו מהאפליקציה בטלוויזיה או בטלפון.', true); return Promise.reject(); }
+    var cands = jfCandidates($('jfs-url').value);
+    if (!cands.length) { jfsMsg('כתבו קודם את כתובת השרת', true); jfs.f = 0; jfsPaint(); return Promise.reject(); }
+    if (location.protocol === 'https:') cands = cands.filter(function (c) { return !/^http:/i.test(c); });   // a browser page can't reach http
+    if (!cands.length) { jfsMsg('בדפדפן אי אפשר להתחבר לשרת בכתובת http. התחברו מהאפליקציה בטלוויזיה או בטלפון, או השתמשו בכתובת https.', true); return Promise.reject(); }
     jfsMsg('מתחבר לשרת…');
-    return jfReq('GET', '/System/Info/Public', null, base, '').then(function (i) {
-      if (!i || !i.Id) throw { status: 0 };
-      save('tv.jf.last', base); return { base: base, name: i.ServerName || '' };
-    }).catch(function (e) { if (e) jfsMsg('לא הצלחתי להגיע לשרת ' + base + '. בדקו את הכתובת (בדרך כלל http://כתובת-המחשב:8096) ושהטלוויזיה באותה רשת.', true); throw null; });
+    var i = 0;
+    function next() {
+      var base = cands[i++];
+      return jfReq('GET', '/System/Info/Public', null, base, '').then(function (inf) {
+        if (!inf || !inf.Id) throw { status: 0 };
+        $('jfs-url').value = base; save('tv.jf.last', base); return { base: base, name: inf.ServerName || '' };
+      }).catch(function () {
+        if (i < cands.length) return next();
+        jfsMsg('לא הצלחתי להגיע לשרת "' + $('jfs-url').value.trim() + '". בדקו שהכתובת נכונה ושהשרת דולק. כתובת בבית נראית כמו http://192.168.1.10:8096, ושרת באינטרנט כמו https://jellyfin.example.com.', true);
+        throw null;
+      });
+    }
+    return next();
   }
   function jfsDone(base, sn, r) {
     jf = { s: base, t: r.AccessToken, u: r.User.Id, n: r.User.Name, sn: sn };
