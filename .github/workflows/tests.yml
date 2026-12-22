@@ -23,6 +23,8 @@ jobs:
         with: { python-version: '3.12' }
       - name: Cache browsers
         uses: actions/cache@v4
-        with: { path: ~/.cache/ms-playwright, key: pw-${{ runner.os }}-${{ matrix.engine }}-v1 }
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-${{ runner.os }}-${{ matrix.engine }}-v1
       - run: pip install playwright pillow && python -m playwright install --with-deps ${{ matrix.engine }}
       - run: ENGINE=${{ matrix.engine }} SHARD=${{ matrix.shard }}/${{ matrix.of }} bash tests/run_all.sh
