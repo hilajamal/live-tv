@@ -94,6 +94,8 @@ class H(http.server.SimpleHTTPRequestHandler):
                     L+=['#EXTINF:2.000000,','/ch1/index%d.m4s'%(sq%15)]
                 b=('\n'.join(L)+'\n#EXT-X-ENDLIST\n').encode()
             self.send_response(200); self.send_header('Content-Type','application/vnd.apple.mpegurl'); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b); return
+        if p=='/Playback/BitrateTest':
+            n=int(q.get('Size',['1000000'])[0]); self.send_response(200); self.send_header('Content-Type','application/octet-stream'); self.send_header('Content-Length',str(n)); self.end_headers(); self.wfile.write(b'\0'*n); return
         if p.startswith('/Sessions/'): self.send_response(204); self.end_headers(); return
         if p.startswith('/Items/') and p.endswith('/PlaybackInfo'):
             if tok!='TOK1': return out({},401)

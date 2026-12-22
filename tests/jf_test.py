@@ -66,7 +66,8 @@ async def main():
         res['themed rows: Israeli films, nostalgia, top rated, not seen yet'] = all(any(w in r for r in rows) for w in ('סרטים ישראליים', 'נוסטלגיה', 'הכי מדורגים', 'עוד לא ראית'))
         res['no "new in Collections"-style rows'] = not any('חדש ב' in r or 'Collections' in r for r in rows)
         res['library fills the whole screen (channels screen hidden)'] = await ev("getComputedStyle(document.getElementById('rows-viewport')).visibility==='hidden' && getComputedStyle(document.getElementById('hero')).visibility==='hidden' && document.getElementById('vod').getBoundingClientRect().width >= innerWidth-2")
-        res['bigger posters (%dpx)' % (await ev("document.querySelector('#vod-rows .vc.tall')?.offsetWidth || 0"))] = await ev("(document.querySelector('#vod-rows .vc.tall')?.offsetWidth || 0) >= 200")
+        res['wide cards like the channels screen (%sx%s)' % tuple(await ev("(()=>{const v=document.querySelector('#vod-rows .vc .vi');return [v.offsetWidth,v.offsetHeight]})()"))] = await ev("(()=>{const v=document.querySelector('#vod-rows .vc .vi');return v.offsetWidth>=320 && v.offsetWidth>v.offsetHeight*1.5})()")
+        res['summary of the card in focus shown at the top'] = await ev("!document.getElementById('vod-info').classList.contains('hidden') && document.getElementById('vi-desc').textContent.length > 3 && document.getElementById('vi-meta').textContent.length > 3")
         res['kept only on this device'] = json.loads(await ev("localStorage.getItem('tv.jf')"))['t'] == 'TOK1'
         await pg.screenshot(path='jf_library.png')
         # a film stopped in the middle: asks to carry on

@@ -2803,6 +2803,20 @@
       html += '<div class="vr"><h3>' + esc(row.title) + '</h3><div class="vr-track">' + cards + '</div></div>';
     }
     $('vod-rows').innerHTML = html;
+    vodInfo();
+  }
+  // the programme in focus: its name, details and summary at the top, like the channels screen
+  var vodInfoT = null;
+  function vodInfo() {
+    var box = $('vod-info'); if (!box) return;
+    var it = vodSrc === 'jf' && !isTouch && vodR >= 0 && vodRows[vodR] && vodRows[vodR].items[vodC];
+    box.classList.toggle('hidden', !it);
+    if (!it) return;
+    $('vi-title').textContent = it.jf && it.jf.series && it.jf.type === 'Episode' ? it.jf.series : it.t;
+    $('vi-meta').textContent = it.m || '';
+    $('vi-desc').textContent = it.d || '';
+    clearTimeout(vodInfoT);
+    vodInfoT = setTimeout(function () { var b = $('vi-bg'); if (b.getAttribute('src') !== (it.bg || it.img)) b.setAttribute('src', it.bg || it.img || ''); }, 220);
   }
   function vodKey(k) {
     if (vodLevel === 1) {
@@ -3018,8 +3032,16 @@
       x.send(body ? JSON.stringify(body) : null);
     });
   }
+  // wide pictures, like the cards on the channels screen: the programme's thumb (picture with its name), else a
+  // backdrop (a still from it), else its poster cut to fit
   function jfImg(it, h) {
-    var id = it.Id, tag = it.ImageTags && it.ImageTags.Primary;
+    var T = it.ImageTags || {}, bd = it.BackdropImageTags || [];
+    if (T.Thumb) return jf.s + '/Items/' + it.Id + '/Images/Thumb?fillWidth=640&quality=85&tag=' + T.Thumb;
+    if (it.Type !== 'Episode' && bd.length) return jf.s + '/Items/' + it.Id + '/Images/Backdrop/0?fillWidth=640&quality=85&tag=' + bd[0];
+    if (it.Type === 'Episode' && T.Primary) return jf.s + '/Items/' + it.Id + '/Images/Primary?fillWidth=640&quality=85&tag=' + T.Primary;
+    if (it.ParentThumbItemId && it.ParentThumbImageTag) return jf.s + '/Items/' + it.ParentThumbItemId + '/Images/Thumb?fillWidth=640&quality=85&tag=' + it.ParentThumbImageTag;
+    if (it.ParentBackdropItemId && (it.ParentBackdropImageTags || []).length) return jf.s + '/Items/' + it.ParentBackdropItemId + '/Images/Backdrop/0?fillWidth=640&quality=85&tag=' + it.ParentBackdropImageTags[0];
+    var id = it.Id, tag = T.Primary;
     if (!tag && it.SeriesId && it.SeriesPrimaryImageTag) { id = it.SeriesId; tag = it.SeriesPrimaryImageTag; }
     if (!tag && it.ParentThumbItemId) { id = it.ParentThumbItemId; tag = it.ParentThumbImageTag; }
     return tag ? jf.s + '/Items/' + id + '/Images/Primary?fillHeight=' + (h || 420) + '&quality=85&tag=' + tag : '';
@@ -3030,10 +3052,19 @@
     if (it.Type === 'Episode') t = (it.ParentIndexNumber != null ? 'עונה ' + it.ParentIndexNumber + ' · ' : '') + (it.IndexNumber != null ? 'פרק ' + it.IndexNumber + ' · ' : '') + t;
     if (it.ProductionYear && (it.Type === 'Movie' || it.Type === 'Series')) t += ' (' + it.ProductionYear + ')';
     var ud = it.UserData || {}, pct = ud.PlayedPercentage ? Math.round(ud.PlayedPercentage) : 0;
-    return { t: t, d: it.Overview || '', img: jfImg(it), href: 'jf:' + it.Id, pct: pct, tall: it.Type === 'Movie' || it.Type === 'Series' || it.Type === 'BoxSet' || it.Type === 'Season',
+    var m = [];
+    if (it.Type === 'Episode' && t) m.push(t);
+    if (it.ProductionYear) m.push(it.ProductionYear);
+    if (it.Genres && it.Genres.length) m.push(it.Genres.slice(0, 3).map(function (g) { return jfGenre(g).replace(/^\S+\s/, ''); }).join(', '));
+    if (it.RunTimeTicks) { var mi = Math.round(it.RunTimeTicks / 6e8); m.push(mi >= 60 ? Math.floor(mi / 60) + ' ש׳ ' + (mi % 60) + ' ד׳' : mi + ' דק׳'); }
+    if (it.Type === 'Series' && it.ChildCount) m.push(it.ChildCount + ' עונות');
+    if (it.CommunityRating) m.push('⭐ ' + it.CommunityRating.toFixed(1));
+    if (it.OfficialRating) m.push(it.OfficialRating);
+    var bd = it.BackdropImageTags && it.BackdropImageTags[0];
+    return { m: m.join(' · '), bg: bd ? jf.s + '/Items/' + it.Id + '/Images/Backdrop/0?fillWidth=1280&quality=80&tag=' + bd : '', t: t, d: it.Overview || '', img: jfImg(it), href: 'jf:' + it.Id, pct: pct, tall: false,
              jf: { id: it.Id, type: it.Type, play: !!JF_PLAY[it.Type] || (!it.IsFolder && it.MediaType === 'Video'), pos: ud.PlaybackPositionTicks ? ud.PlaybackPositionTicks / 1e7 : 0, series: it.SeriesName || '' } };
   }
-  var JF_FIELDS = '&Fields=Overview,PrimaryImageAspectRatio&EnableImageTypes=Primary,Thumb&ImageTypeLimit=1&EnableUserData=true';
+  var JF_FIELDS = '&Fields=Overview,PrimaryImageAspectRatio,Genres,CommunityRating,OfficialRating,ChildCount&EnableImageTypes=Primary,Thumb,Backdrop&ImageTypeLimit=1&EnableUserData=true';
   function jfFail(e) {
     if (e && (e.status === 401 || e.status === 403)) { toast('החיבור לשרת פג. התחברו מחדש'); jfSetup(); return; }
     var mixed = location.protocol === 'https:' && jf && /^http:/i.test(jf.s);
@@ -3060,7 +3091,7 @@
       // then cut into themed rows here on the TV — no "new in Collections"-style rows
       var main = views.filter(function (v) { return v.CollectionType === 'movies' || v.CollectionType === 'tvshows'; });
       var other = views.filter(function (v) { return main.indexOf(v) < 0 && v.CollectionType !== 'boxsets' && !/collection/i.test(v.Name || ''); });
-      var F = '&Fields=Overview,PrimaryImageAspectRatio,Genres,ProductionLocations,OriginalTitle,OfficialRating,CommunityRating,DateCreated,PremiereDate&EnableImageTypes=Primary,Thumb&ImageTypeLimit=1&EnableUserData=true';
+      var F = '&Fields=Overview,PrimaryImageAspectRatio,ChildCount,Genres,ProductionLocations,OriginalTitle,OfficialRating,CommunityRating,DateCreated,PremiereDate&EnableImageTypes=Primary,Thumb,Backdrop&ImageTypeLimit=1&EnableUserData=true';
       var lib = { Movie: [], Series: [] };
       return Promise.all(main.map(function (v) {
         var t = v.CollectionType === 'tvshows' ? 'Series' : 'Movie';
@@ -3172,15 +3203,37 @@
   }
   // the server itself says how to play this file on this TV (its own address for the stream, right for its version);
   // if it can't be asked, the standard address is used
+  // how fast the line from the server to this TV really is (a server at someone's home sends far less than a 4K file
+  // needs): measured once, then the server is asked for a stream that fits — it converts down when the file is too big
+  var jfBps = 0, jfBpsAt = 0;
+  function jfSpeed() {
+    if (jfBps && Date.now() - jfBpsAt < 15 * 60000) return Promise.resolve(jfBps);
+    return new Promise(function (res) {
+      var x = new XMLHttpRequest(), t0 = Date.now(), size = 3000000, done = false;
+      var fin = function (b) { if (done) return; done = true; jfBps = b; jfBpsAt = Date.now(); dlog('jf speed ' + Math.round(b / 1e6) + ' Mb/s'); res(b); };
+      x.open('GET', jf.s + '/Playback/BitrateTest?Size=' + size, true); x.responseType = 'arraybuffer'; x.timeout = 9000;
+      x.setRequestHeader('Authorization', jfAuth(jf.t)); x.setRequestHeader('X-Emby-Authorization', jfAuth(jf.t)); x.setRequestHeader('X-Emby-Token', jf.t);
+      x.onload = function () {
+        var n = x.response ? x.response.byteLength : 0, sec = Math.max(0.05, (Date.now() - t0) / 1000);
+        fin(x.status === 200 && n > 100000 ? Math.max(2e6, Math.min(120e6, n * 8 / sec * 0.7)) : 15e6);
+      };
+      x.ontimeout = function () { fin(4e6); };                                   // not even 3 MB in 9 s: a slow line
+      x.onerror = function () { fin(15e6); };
+      x.send();
+    });
+  }
   function jfStream(id, sess, direct) {
+    return jfSpeed().then(function (br) { return jfStream2(id, sess, direct, Math.round(br)); });
+  }
+  function jfStream2(id, sess, direct, br) {
     var c = jfCaps(), hevc = direct && c.hevc, aud = 'aac,mp3' + (c.ac3 ? ',ac3' : '') + (c.eac3 ? ',eac3' : '');
-    var prof = { Name: 'Hila TV', MaxStreamingBitrate: 120000000, MaxStaticBitrate: 120000000, MusicStreamingTranscodingBitrate: 384000,
+    var prof = { Name: 'Hila TV', MaxStreamingBitrate: br, MaxStaticBitrate: br, MusicStreamingTranscodingBitrate: 384000,
       DirectPlayProfiles: [], ContainerProfiles: [], CodecProfiles: [], ResponseProfiles: [],
       TranscodingProfiles: [{ Container: hevc ? 'mp4' : 'ts', Type: 'Video', VideoCodec: hevc ? 'hevc,h264' : 'h264', AudioCodec: aud, Context: 'Streaming', Protocol: 'hls',
         MaxAudioChannels: (c.ac3 || c.eac3) ? '6' : '2', MinSegments: '1', BreakOnNonKeyFrames: true }],
       SubtitleProfiles: [{ Format: 'vtt', Method: 'External' }, { Format: 'srt', Method: 'External' }, { Format: 'ass', Method: 'Encode' }, { Format: 'pgssub', Method: 'Encode' }] };
-    return jfReq('POST', '/Items/' + id + '/PlaybackInfo?UserId=' + jf.u + '&IsPlayback=true&AutoOpenLiveStream=true&MaxStreamingBitrate=120000000&EnableDirectPlay=false&EnableDirectStream=false&EnableTranscoding=true&AllowVideoStreamCopy=true&AllowAudioStreamCopy=true',
-      { DeviceProfile: prof, UserId: jf.u, MaxStreamingBitrate: 120000000, PlaySessionId: sess }).then(function (r) {
+    return jfReq('POST', '/Items/' + id + '/PlaybackInfo?UserId=' + jf.u + '&IsPlayback=true&AutoOpenLiveStream=true&MaxStreamingBitrate=' + br + '&EnableDirectPlay=false&EnableDirectStream=false&EnableTranscoding=true&AllowVideoStreamCopy=true&AllowAudioStreamCopy=true',
+      { DeviceProfile: prof, UserId: jf.u, MaxStreamingBitrate: br, PlaySessionId: sess }).then(function (r) {
         var ms = r && r.MediaSources && r.MediaSources[0];
         if (r && r.ErrorCode) throw { code: r.ErrorCode };
         if (!ms || !ms.TranscodingUrl) throw { code: 'NoUrl' };
@@ -3190,7 +3243,7 @@
       }).catch(function (e) {
         dlog('jf PlaybackInfo: ' + (e && (e.code || e.status)));
         if (e && e.code && e.code !== 'NoUrl') throw e;                       // the server refused (e.g. not allowed to play): say so
-        return { url: jfUrl(id, sess, direct), sess: sess };
+        return { url: jfUrl(id, sess, direct).replace('MaxStreamingBitrate=120000000', 'MaxStreamingBitrate=' + br), sess: sess };
       });
   }
   function jfPlay(it, title) {
@@ -3243,6 +3296,30 @@
   setInterval(function () {                                   // sound but no picture → convert
     var ch = current; if (!ch || !ch.jfDirect || mode !== 'player' || video.paused) return;
     if (video.currentTime > 4 && (video.videoWidth === 0 || framesShown() === 0)) jfConvert('no picture', true);
+  }, 1000);
+  // a film that doesn't move (stuck on a dark screen): the original first goes to the converted stream; a converted one
+  // that is still stuck gets a lower quality the line can carry — at the same moment of the film
+  var jfWatch = { ch: null, t: 0, at: 0, low: 0 };
+  setInterval(function () {
+    var ch = current;
+    if (!ch || !ch.jfId || mode !== 'player') { jfWatch.ch = null; return; }
+    var now = Date.now(), ct = video.currentTime || 0;
+    if (jfWatch.ch !== ch) { jfWatch = { ch: ch, t: ct, at: now, low: jfWatch.ch && jfWatch.ch.jfId === ch.jfId ? jfWatch.low : 0 }; return; }
+    if (video.paused && video.readyState >= 3) { jfWatch.at = now; return; }    // paused by the viewer
+    if (Math.abs(ct - jfWatch.t) > 0.5) { jfWatch.t = ct; jfWatch.at = now; return; }
+    if (now - jfWatch.at < (ch.jfDirect ? 20000 : 35000)) return;
+    jfWatch.at = now;
+    if (ch.jfDirect) { jfConvert('stuck', false); return; }
+    if (jfWatch.low >= 2) return;
+    jfWatch.low++; jfBps = Math.max(2e6, (jfBps || 20e6) / 2.5); jfBpsAt = Date.now();
+    dlog('jf stuck → ' + Math.round(jfBps / 1e6) + ' Mb/s');
+    toast('החיבור לשרת איטי — עובר לאיכות נמוכה יותר');
+    var at = ct;
+    jfStream2(ch.jfId, ch.jfSess, false, Math.round(jfBps)).then(function (st) {
+      if (current !== ch) return;
+      var ch2 = Object.assign({}, ch, { jfDirect: false, sources: [st.url] });
+      play(ch2, [ch2], false); if (at > 2) seekWhenReady(ch2, at);
+    }).catch(function () {});
   }, 1000);
   var jfLastReport = 0;
   function jfProgress(ch, t) {

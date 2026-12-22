@@ -869,3 +869,18 @@ html.touch .jfs-sub,html.touch .jfs-col p,html.touch .jfs-l{font-size:14px}
 body.vod-open #app > .bg,body.vod-open #app > .topbar,body.vod-open #app > #rows-viewport,body.vod-open #app > #country-overlay,body.vod-open #app > #hero{visibility:hidden}
 body.vod-open #fring{visibility:hidden}
 body.vod-open #vod{inset:0;width:auto;left:0;right:0}
+/* Jellyfin: wide cards like the channels screen, a good size for the TV */
+#vod.jf .vc{width:340px}
+#vod.jf .vc .vi{height:191px}
+html.touch #vod.jf .vc{width:200px}
+html.touch #vod.jf .vc .vi{height:112px}
+
+/* the programme in focus: name, details, summary (and a still from it) */
+#vod-info{position:relative;height:230px;margin:0 0 14px;flex:none;border-radius:20px;overflow:hidden;background:#160a10}
+#vod-info.hidden{display:none}
+#vi-bg{position:absolute;top:0;left:0;height:100%;width:62%;object-fit:cover;opacity:.85}
+#vod-info::after{content:"";position:absolute;inset:0;background:linear-gradient(to left,#160a10 40%,rgba(22,10,16,.75) 60%,rgba(22,10,16,0) 100%)}
+.vi-text{position:absolute;z-index:1;top:22px;right:30px;width:58%;text-align:right}
+#vi-title{font-size:40px;font-weight:800;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#vi-meta{font-size:21px;color:var(--accent,#e8b07a);margin:8px 0 10px;font-weight:600}
+#vi-desc{font-size:21px;line-height:1.4;color:rgba(255,255,255,.82);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
