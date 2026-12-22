@@ -79,6 +79,8 @@ class H(http.server.SimpleHTTPRequestHandler):
         if p=='/Users/AuthenticateByName': return out(AUTH) if body.get('Username')=='omri' and body.get('Pw')=='pw' else out({},401)
         if p.startswith('/Items/') and '/Images/' in p:
             b=H.poster(); self.send_response(200); self.send_header('Content-Type','image/png'); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b); return
+        if p.startswith('/Videos/') and p.endswith('Stream.vtt'):
+            b='WEBVTT\n\n00:00:00.000 --> 01:00:00.000\nכתובית בעברית\n'.encode(); self.send_response(200); self.send_header('Content-Type','text/vtt'); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b); return
         if p.startswith('/Videos/'):
             if p.endswith('master.m3u8'):
                 if q.get('api_key',[''])[0]!='TOK1': return out({},401)
@@ -97,10 +99,12 @@ class H(http.server.SimpleHTTPRequestHandler):
         if p=='/Playback/BitrateTest':
             n=int(q.get('Size',['1000000'])[0]); self.send_response(200); self.send_header('Content-Type','application/octet-stream'); self.send_header('Content-Length',str(n)); self.end_headers(); self.wfile.write(b'\0'*n); return
         if p.startswith('/Sessions/'): self.send_response(204); self.end_headers(); return
+        if p=='/__qc': return out(H.QC)
         if p.startswith('/Items/') and p.endswith('/PlaybackInfo'):
+            if 'AudioStreamIndex' in q: H.QC['aud']=q['AudioStreamIndex'][0]
             if tok!='TOK1': return out({},401)
             iid=p.split('/')[2]; vc=((body.get('DeviceProfile') or {}).get('TranscodingProfiles') or [{}])[0].get('VideoCodec','h264')
-            return out({'PlaySessionId':'ps1','MediaSources':[{'Id':iid,'TranscodingUrl':'/Videos/%s/master.m3u8?MediaSourceId=%s&VideoCodec=%s&api_key=TOK1'%(iid,iid,vc.replace(',','%2C'))}]})
+            return out({'PlaySessionId':'ps1','MediaSources':[{'Id':iid,'MediaStreams':[{'Index':0,'Type':'Video'},{'Index':1,'Type':'Audio','Language':'eng','IsDefault':True},{'Index':2,'Type':'Audio','Language':'heb'}],'TranscodingUrl':'/Videos/%s/master.m3u8?MediaSourceId=%s&VideoCodec=%s&api_key=TOK1'%(iid,iid,vc.replace(',','%2C'))}]})
         if tok!='TOK1': return out({},401)
         def mov(i): return {'Id':'M%d'%i,'Name':'סרט מספר %d'%i,'Type':'Movie','ProductionYear':1985+i if i<=7 else 2000+i,'Genres':['Action'] if i<=8 else ['Comedy'] if i<=11 else ['Drama'],'ProductionLocations':['Israel'] if 12<=i<=19 else ['United States of America'],'CommunityRating':5+i*0.2,'RunTimeTicks':6e10,'Overview':'תקציר של סרט %d'%i,'ImageTags':{'Primary':'t'},'MediaType':'Video','IsFolder':False,'UserData':{'PlayedPercentage':40 if i==3 else 0,'PlaybackPositionTicks':600000000 if i==3 else 0}}
         def ser(i): return {'Id':'S%d'%i,'Name':'סדרה %d'%i,'Type':'Series','ProductionYear':2010+i,'Overview':'סדרה','ImageTags':{'Primary':'t'},'IsFolder':True,'UserData':{}}

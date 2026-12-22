@@ -1026,7 +1026,7 @@
     // a film from a Jellyfin server: the server first has to prepare (convert) it, which can take a good while —
     // wait for it instead of giving up after a few seconds like on a live channel
     stallT = setTimeout(failSource, ch.radio ? 3000 : ch.jfId ? 90000 : STALL_TIMEOUT);
-    if (ch.jfId) status('השרת מכין את הסרט…');
+    if (ch.jfId) { status(''); jfLoad('השרת מכין את הסרט…'); }
     if (isM3U8(orig) && hlsOK) {
       // Samsung's media pipeline doesn't take a new stream on a live player: start a fresh one per channel there
       if (hls && (isTizen || ch.jfId || hls.jfMode)) killHls();
@@ -2794,7 +2794,7 @@
     for (var r = first; r < (isTouch ? vodRows.length : Math.min(vodRows.length, first + 3)); r++) {
       var row = vodRows[r], cards = '';
       // only the cards near the focus are drawn: a row can hold hundreds of programmes
-      var c0 = isTouch ? 0 : (r === vodR ? Math.max(0, vodC - 2) : 0), c1 = isTouch ? Math.min(row.items.length, 80) : Math.min(row.items.length, c0 + (row.items[0] && row.items[0].tall ? 11 : 7));
+      var c0 = isTouch ? 0 : (r === vodR ? Math.max(0, vodC - 2) : 0), c1 = isTouch ? Math.min(row.items.length, 80) : Math.min(row.items.length, c0 + (row.items[0] && row.items[0].tall ? 11 : vodSrc === 'jf' ? 9 : 7));
       for (var c = c0; c < c1; c++) {
         var it = row.items[c];
         cards += '<div class="vc' + (it.tall ? ' tall' : '') + (r === vodR && c === vodC && !isTouch ? ' f' : '') + '" data-r="' + r + '" data-c="' + c + '"><div class="vi"><img loading="lazy" src="' + esc(it.img) + '" alt="" onerror="this.style.visibility=\'hidden\'">' +
@@ -2819,6 +2819,7 @@
     vodInfoT = setTimeout(function () { var b = $('vi-bg'); if (b.getAttribute('src') !== (it.bg || it.img)) b.setAttribute('src', it.bg || it.img || ''); }, 220);
   }
   function vodKey(k) {
+    if (vodLevel === 1 && jfEpsMode()) { jfEpsKey(k); return; }
     if (vodLevel === 1) {
       if (k === K.UP || k === K.CH_UP) vodE = Math.max(0, vodE - 1);
       else if (k === K.DOWN || k === K.CH_DOWN) vodE = Math.min(vodEps.length - 1, vodE + 1);
@@ -2838,6 +2839,7 @@
     renderVod();
   }
   function vodOK() {
+    if (vodLevel === 1 && jfEpsMode() && vodEF === 1) { vodEF = 0; renderEps(); return; }
     if (vodLevel === 1) { playEpisode(vodEps[vodE]); return; }
     if (vodR < 0 && vodTop === 1) { jfSetup(); return; }
     if (vodR < 0) { var q = $('vod-q'); q.focus(); try { q.click(); } catch (e) {} return; }      // the TV shows its keyboard
@@ -2905,7 +2907,58 @@
       renderEps();
     }).catch(function () { if (vodProg === it) $('ve-list').innerHTML = '<div class="ve-msg">לא הצלחתי לטעון. נסו שוב.</div>'; });
   }
+  // a Jellyfin series: season tabs on top, the episodes as picture cards (how far you got in each, ✓ for the ones
+  // watched, the one to carry on marked), and the summary of the episode in focus underneath
+  var vodEF = 0;                                              // 0 = the episodes, 1 = the season tabs
+  function jfSeasons() {
+    var m = {}, out = [];
+    vodEps.forEach(function (e, i) { var n = e.jf.season != null ? e.jf.season : 1; if (!m[n]) { m[n] = { n: n, idx: [] }; out.push(m[n]); } m[n].idx.push(i); });
+    out.sort(function (a, b) { return a.n - b.n; });
+    return out;
+  }
+  function jfEpsMode() { return vodSrc === 'jf' && vodEps.length && vodEps.every(function (e) { return e.jf && e.jf.type === 'Episode'; }); }
+  function renderJfEps() {
+    var seas = jfSeasons(), cur = seas.filter(function (x) { return x.idx.indexOf(vodE) >= 0; })[0] || seas[0];
+    var tabs = seas.length > 1 ? seas.map(function (x) {
+      var done = x.idx.every(function (i) { return vodEps[i].jf.played; });
+      return '<div class="je-tab' + (x === cur ? ' on' : '') + (x === cur && vodEF === 1 && !isTouch ? ' f' : '') + '" data-s="' + x.n + '">' + (x.n === 0 ? 'מיוחדים' : 'עונה ' + x.n) + (done ? ' ✓' : '') + '</div>';
+    }).join('') : '<div class="je-tab on">' + (cur && cur.n ? 'עונה ' + cur.n : 'פרקים') + '</div>';
+    var list = cur ? cur.idx : [], at = Math.max(0, list.indexOf(vodE));
+    var a = isTouch ? 0 : Math.max(0, Math.min(at - 1, list.length - 5)), b = isTouch ? list.length : Math.min(list.length, a + 6), cards = '';
+    var next = list.filter(function (i) { return !vodEps[i].jf.played; })[0];
+    for (var k = a; k < b; k++) {
+      var i = list[k], e = vodEps[i], j = e.jf, left = j.min && e.pct ? Math.max(1, Math.round(j.min * (100 - e.pct) / 100)) : 0;
+      cards += '<div class="je-card ve-it' + (i === vodE && vodEF === 0 && !isTouch ? ' f' : '') + (j.played ? ' seen' : '') + '" data-i="' + i + '">' +
+        '<div class="je-pic"><img loading="lazy" src="' + esc(e.img) + '" alt="" onerror="this.style.visibility=\'hidden\'">' +
+        (j.played ? '<span class="je-badge">✓ נצפה</span>' : e.pct ? '<span class="je-badge go">נותרו ' + left + ' דק׳</span>' : i === next ? '<span class="je-badge nx">הבא בתור</span>' : '') +
+        (e.pct && !j.played ? '<i class="je-bar"><b style="width:' + e.pct + '%"></b></i>' : '') + '<span class="je-n">' + (j.idx != null ? j.idx : k + 1) + '</span></div>' +
+        '<div class="je-name">' + esc(j.name || e.t) + '</div><div class="je-sub">' + (j.idx != null ? 'פרק ' + j.idx : '') + (j.min ? ' · ' + j.min + ' דק׳' : '') + '</div></div>';
+    }
+    var f = vodEps[vodE], fj = f && f.jf;
+    $('ve-list').innerHTML = '<div class="je"><div class="je-tabs">' + tabs + '</div><div class="je-track">' + cards + '</div>' +
+      (f && !isTouch ? '<div class="je-desc"><b>' + (fj.idx != null ? 'פרק ' + fj.idx + ' · ' : '') + esc(fj.name || f.t) + '</b>' +
+        (f.pct && !fj.played ? '<span class="je-go">▶ OK — ממשיך מאיפה שעצרת</span>' : '') + '<p>' + esc(f.d || '') + '</p></div>' : '') + '</div>';
+  }
+  function jfEpsKey(k) {
+    var seas = jfSeasons(), si = 0;
+    seas.forEach(function (x, n) { if (x.idx.indexOf(vodE) >= 0) si = n; });
+    var list = seas[si] ? seas[si].idx : [], at = list.indexOf(vodE);
+    if (vodEF === 1) {
+      if ((k === K.LEFT || k === K.RIGHT) && seas.length > 1) {
+        si = Math.max(0, Math.min(seas.length - 1, si + (k === K.LEFT ? 1 : -1)));          // RTL: left = next season
+        var l2 = seas[si].idx; vodE = l2.filter(function (i) { return !vodEps[i].jf.played; })[0]; if (vodE == null) vodE = l2[0];
+      } else if (k === K.DOWN) vodEF = 0;
+    } else {
+      if (k === K.LEFT) vodE = list[Math.min(list.length - 1, at + 1)];
+      else if (k === K.RIGHT) vodE = list[Math.max(0, at - 1)];
+      else if (k === K.UP && seas.length > 1) vodEF = 1;
+      else if (k === K.CH_UP || k === K.CH_DOWN) { var n2 = Math.max(0, Math.min(seas.length - 1, si + (k === K.CH_DOWN ? 1 : -1))); vodE = seas[n2].idx[0]; }
+    }
+    renderEps();
+  }
   function renderEps() {
+    $('vod-eps').classList.toggle('jfe', !!jfEpsMode());
+    if (jfEpsMode()) { renderJfEps(); return; }
     var first = isTouch ? 0 : Math.max(0, Math.min(vodE - 3, vodEps.length - 8)), h = '';
     for (var i = first; i < (isTouch ? vodEps.length : Math.min(vodEps.length, first + 8)); i++)
       h += '<div class="ve-it' + (i === vodE ? ' f' : '') + '" data-i="' + i + '">' + (vodEps[i].jf && !vodEps[i].jf.play ? '📁 ' : '▶ ') + esc(vodEps[i].t) +
@@ -3004,6 +3057,10 @@
     var vc = e.target.closest && e.target.closest('.vc'), ve = e.target.closest && e.target.closest('.ve-it');
     if (vc) { vodR = +vc.getAttribute('data-r'); vodC = +vc.getAttribute('data-c'); vodOK(); }
     else if (ve) { vodE = +ve.getAttribute('data-i'); renderEps(); playEpisode(vodEps[vodE]); }
+    else if (e.target.closest && e.target.closest('.je-tab[data-s]')) {
+      var sn = +e.target.closest('.je-tab').getAttribute('data-s'), sx = jfSeasons().filter(function (x) { return x.n === sn; })[0];
+      if (sx) { vodE = sx.idx[0]; renderEps(); }
+    }
   });
 
   // ---------- VOD: the user's own Jellyfin media server (films, series, home videos) ----------
@@ -3062,7 +3119,8 @@
     if (it.OfficialRating) m.push(it.OfficialRating);
     var bd = it.BackdropImageTags && it.BackdropImageTags[0];
     return { m: m.join(' · '), bg: bd ? jf.s + '/Items/' + it.Id + '/Images/Backdrop/0?fillWidth=1280&quality=80&tag=' + bd : '', t: t, d: it.Overview || '', img: jfImg(it), href: 'jf:' + it.Id, pct: pct, tall: false,
-             jf: { id: it.Id, type: it.Type, play: !!JF_PLAY[it.Type] || (!it.IsFolder && it.MediaType === 'Video'), pos: ud.PlaybackPositionTicks ? ud.PlaybackPositionTicks / 1e7 : 0, series: it.SeriesName || '' } };
+             jf: { id: it.Id, type: it.Type, play: !!JF_PLAY[it.Type] || (!it.IsFolder && it.MediaType === 'Video'), pos: ud.PlaybackPositionTicks ? ud.PlaybackPositionTicks / 1e7 : 0, series: it.SeriesName || '', season: it.ParentIndexNumber, idx: it.IndexNumber, name: it.Name || '', played: !!ud.Played,
+                  min: it.RunTimeTicks ? Math.round(it.RunTimeTicks / 6e8) : 0 } };
   }
   var JF_FIELDS = '&Fields=Overview,PrimaryImageAspectRatio,Genres,CommunityRating,OfficialRating,ChildCount&EnableImageTypes=Primary,Thumb,Backdrop&ImageTypeLimit=1&EnableUserData=true';
   function jfFail(e) {
@@ -3091,7 +3149,7 @@
       // then cut into themed rows here on the TV — no "new in Collections"-style rows
       var main = views.filter(function (v) { return v.CollectionType === 'movies' || v.CollectionType === 'tvshows'; });
       var other = views.filter(function (v) { return main.indexOf(v) < 0 && v.CollectionType !== 'boxsets' && !/collection/i.test(v.Name || ''); });
-      var F = '&Fields=Overview,PrimaryImageAspectRatio,ChildCount,Genres,ProductionLocations,OriginalTitle,OfficialRating,CommunityRating,DateCreated,PremiereDate&EnableImageTypes=Primary,Thumb,Backdrop&ImageTypeLimit=1&EnableUserData=true';
+      var F = '&Fields=Overview,PrimaryImageAspectRatio,ChildCount,Genres,ProductionLocations,OriginalTitle,OfficialRating,CommunityRating,DateCreated,PremiereDate,Studios&EnableImageTypes=Primary,Thumb,Backdrop&ImageTypeLimit=1&EnableUserData=true';
       var lib = { Movie: [], Series: [] };
       return Promise.all(main.map(function (v) {
         var t = v.CollectionType === 'tvshows' ? 'Series' : 'Movie';
@@ -3128,7 +3186,12 @@
     var il = function (x) { return loc(x, /israel/i) || heb(x); };
     var en = function (x) { return !il(x) && (loc(x, /united states|usa|united kingdom|^uk$|great britain|england|canada|australia|ireland|new zealand/i) || !(x.ProductionLocations || []).length); };
     var g = function (x, re) { return (x.Genres || []).some(function (n) { return re.test(n); }); };
-    var kid = function (x) { return g(x, /^(animation|family|kids|children)$/i) || /^(G|TV-Y|TV-Y7|TV-G|PG)$/i.test(x.OfficialRating || '') && g(x, /animation|family/i); };
+    var R = function (x) { var r = (x.OfficialRating || '').toUpperCase(); return /^TV-/.test(r) ? r : r.replace(/^[A-Z]{2}-/, ''); };
+    var tiny = function (x) { return /^(G|TV-Y|TV-G|0|U)$/.test(R(x)) && (g(x, /animation|family|kids|children/i) || /^TV-Y$/.test(R(x))); };
+    var kidsOnly = function (x) { return g(x, /^(kids|children)$/i) || /^(TV-Y|TV-Y7|TV-Y7-FV)$/.test(R(x)) || (g(x, /^animation$/i) && /^(G|TV-G|TV-Y|TV-Y7)$/.test(R(x))); };
+    var family = function (x) { return !kidsOnly(x) && (g(x, /^family$/i) || (g(x, /^animation$/i) && /^(PG|TV-PG)$/.test(R(x)))); };
+    var anim = function (x) { return g(x, /^animation$/i) && !/^(R|NC-17|TV-MA|18)$/.test(R(x)); };
+    var studio = function (x, re) { return (x.Studios || []).some(function (st) { return re.test(st.Name || st); }); };
     var rate = function (a, b) { return (b.CommunityRating || 0) - (a.CommunityRating || 0); };
     var shuffle = function (l) { l = l.slice(); for (var i = l.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = l[i]; l[i] = l[j]; l[j] = t; } return l; };
     var row = function (k, title, list, sort, min) {
@@ -3141,7 +3204,12 @@
     row('sr', '📺 סדרות', sr, null, 1);
     row('il-mv', '🇮🇱 סרטים ישראליים', mv.filter(il));
     row('il-sr', '🇮🇱 סדרות ישראליות', sr.filter(il));
-    row('kids', '🧸 לילדים ולכל המשפחה', all.filter(kid), rate);
+    row('tiny', '🍼 לקטנטנים', all.filter(tiny), rate);
+    row('kids', '🧸 רק לילדים', all.filter(kidsOnly), rate);
+    row('family', '👨‍👩‍👧 לכל המשפחה', all.filter(family), rate);
+    row('anim', '🎨 סרטי אנימציה', mv.filter(anim), rate);
+    row('disney', '🏰 דיסני ופיקסאר', all.filter(function (x) { return studio(x, /disney|pixar/i) && (anim(x) || g(x, /family/i)); }), rate);
+    row('dw', '🐉 דרימוורקס ואילומינישן', all.filter(function (x) { return studio(x, /dreamworks|illumination/i) && anim(x); }), rate);
     row('top', '⭐ הכי מדורגים', all.filter(function (x) { return (x.CommunityRating || 0) >= 7.5; }), rate);
     row('fresh', '🍿 סרטים חדשים מהשנים האחרונות', mv.filter(function (x) { return x.ProductionYear >= yr - 2; }), function (a, b) { return (b.PremiereDate || '').localeCompare(a.PremiereDate || ''); });
     row('en-mv', '🇺🇸 הוליווד — סרטים באנגלית', mv.filter(en), rate);
@@ -3170,7 +3238,7 @@
       // carry on with the first episode not watched to the end
       var i = eps.findIndex(function (e) { return e.pct && e.pct < 95; });
       if (i < 0) { var last = -1; (r.Items || []).forEach(function (x, k) { if (x.UserData && x.UserData.Played) last = k; }); i = last + 1 < eps.length ? last + 1 : 0; }
-      setTimeout(function () { if (vodProg === it) { vodE = Math.max(0, i); renderEps(); } }, 0);
+      setTimeout(function () { if (vodProg === it) { vodE = Math.max(0, i); vodEF = 0; renderEps(); } }, 0);
       return eps;
     }).catch(function (e) { jfFail(e); throw e; });
   }
@@ -3223,43 +3291,101 @@
     });
   }
   function jfStream(id, sess, direct) {
-    return jfSpeed().then(function (br) { return jfStream2(id, sess, direct, Math.round(br)); });
+    return jfSpeed().then(function (br) { if (jfL.on) jfLoad('מבקש את הסרט מהשרת…'); return jfStream2(id, sess, direct, Math.round(br)); });
   }
   function jfStream2(id, sess, direct, br) {
+    return jfStream3(id, sess, direct, br, null).then(function (st) {
+      // a film dubbed into Hebrew (it has a Hebrew sound track among others): it plays in Hebrew by itself
+      var aud = (st.streams || []).filter(function (x) { return x.Type === 'Audio'; });
+      var heb = aud.filter(function (x) { return /^(he|heb|iw|hebrew)$/i.test(x.Language || '') || /עברית|hebrew/i.test(x.DisplayTitle || x.Title || ''); })[0];
+      if (!heb || aud.length < 2 || heb.IsDefault) return st;
+      return jfStream3(id, st.sess, direct, br, heb.Index).then(function (s2) { s2.heb = true; return s2; }).catch(function () { return st; });
+    });
+  }
+  function jfStream3(id, sess, direct, br, subIdx) {
     var c = jfCaps(), hevc = direct && c.hevc, aud = 'aac,mp3' + (c.ac3 ? ',ac3' : '') + (c.eac3 ? ',eac3' : '');
     var prof = { Name: 'Hila TV', MaxStreamingBitrate: br, MaxStaticBitrate: br, MusicStreamingTranscodingBitrate: 384000,
       DirectPlayProfiles: [], ContainerProfiles: [], CodecProfiles: [], ResponseProfiles: [],
       TranscodingProfiles: [{ Container: hevc ? 'mp4' : 'ts', Type: 'Video', VideoCodec: hevc ? 'hevc,h264' : 'h264', AudioCodec: aud, Context: 'Streaming', Protocol: 'hls',
         MaxAudioChannels: (c.ac3 || c.eac3) ? '6' : '2', MinSegments: '1', BreakOnNonKeyFrames: true }],
       SubtitleProfiles: [{ Format: 'vtt', Method: 'External' }, { Format: 'srt', Method: 'External' }, { Format: 'ass', Method: 'Encode' }, { Format: 'pgssub', Method: 'Encode' }] };
-    return jfReq('POST', '/Items/' + id + '/PlaybackInfo?UserId=' + jf.u + '&IsPlayback=true&AutoOpenLiveStream=true&MaxStreamingBitrate=' + br + '&EnableDirectPlay=false&EnableDirectStream=false&EnableTranscoding=true&AllowVideoStreamCopy=true&AllowAudioStreamCopy=true',
-      { DeviceProfile: prof, UserId: jf.u, MaxStreamingBitrate: br, PlaySessionId: sess }).then(function (r) {
+    return jfReq('POST', '/Items/' + id + '/PlaybackInfo?UserId=' + jf.u + '&IsPlayback=true&AutoOpenLiveStream=true&MaxStreamingBitrate=' + br + '&EnableDirectPlay=false&EnableDirectStream=false&EnableTranscoding=true&AllowVideoStreamCopy=true&AllowAudioStreamCopy=true' + (subIdx != null ? '&AudioStreamIndex=' + subIdx : ''),
+      { DeviceProfile: prof, UserId: jf.u, MaxStreamingBitrate: br, PlaySessionId: sess, AudioStreamIndex: subIdx != null ? subIdx : undefined }).then(function (r) {
         var ms = r && r.MediaSources && r.MediaSources[0];
         if (r && r.ErrorCode) throw { code: r.ErrorCode };
         if (!ms || !ms.TranscodingUrl) throw { code: 'NoUrl' };
         var u = ms.TranscodingUrl; if (u.charAt(0) === '/') u = jf.s + u;
         if (u.indexOf('api_key=') < 0 && u.indexOf('ApiKey=') < 0) u += (u.indexOf('?') < 0 ? '?' : '&') + 'ApiKey=' + jf.t + '&api_key=' + jf.t;
-        return { url: u, sess: r.PlaySessionId || sess };
+        return { url: u, sess: r.PlaySessionId || sess, streams: ms.MediaStreams || [] };
       }).catch(function (e) {
         dlog('jf PlaybackInfo: ' + (e && (e.code || e.status)));
         if (e && e.code && e.code !== 'NoUrl') throw e;                       // the server refused (e.g. not allowed to play): say so
+        if (subIdx != null) throw e;
         return { url: jfUrl(id, sess, direct).replace('MaxStreamingBitrate=120000000', 'MaxStreamingBitrate=' + br), sess: sess };
       });
   }
+  // while a film is on its way: a spinner, what is happening now, the seconds, and how to cancel — never a dark screen
+  var jfL = { on: false, t0: 0, msg: '' };
+  function jfLoad(msg) {
+    if (!jfL.on) jfL.t0 = Date.now();
+    jfL.on = true; jfL.msg = msg; jfLoadPaint();
+  }
+  // Hebrew subtitles from the server: loaded as a file and shown on the film
+  var jfSubFor = null;
+  function jfSubs() {
+    var ch = current;
+    [].slice.call(video.querySelectorAll('track.jfsub')).forEach(function (t) { if (!ch || ch.jfSub !== t._sub) { try { URL.revokeObjectURL(t.src); } catch (e) {} t.remove(); } });
+    if (!ch || !ch.jfSub || jfSubFor === ch.jfSub && video.querySelector('track.jfsub')) return;
+    jfSubFor = ch.jfSub; var sub = ch.jfSub;
+    var x = new XMLHttpRequest(); x.open('GET', sub.url, true); x.timeout = 20000;
+    x.setRequestHeader('X-Emby-Token', jf.t); x.setRequestHeader('Authorization', jfAuth(jf.t));
+    x.onload = function () {
+      if (x.status !== 200 || !current || current.jfSub !== sub) return;
+      var txt = x.responseText; if (!/^WEBVTT/.test(txt)) txt = 'WEBVTT\n\n' + txt.replace(/(\d\d:\d\d:\d\d),(\d\d\d)/g, '$1.$2');   // srt → vtt
+      var tr = document.createElement('track'); tr.className = 'jfsub'; tr.kind = 'subtitles'; tr.srclang = 'he'; tr.label = 'עברית'; tr._sub = sub;
+      tr.src = URL.createObjectURL(new Blob([txt], { type: 'text/vtt' })); tr.default = true;
+      video.appendChild(tr);
+      setTimeout(function () { try { for (var i = 0; i < video.textTracks.length; i++) video.textTracks[i].mode = video.textTracks[i].language === 'he' ? 'showing' : 'disabled'; } catch (e) {} }, 50);
+    };
+    x.send();
+  }
+  video.addEventListener('loadedmetadata', function () { jfSubs(); });
+  function jfLoadOff() { jfL.on = false; jfL.t0 = 0; $('jfload').classList.add('hidden'); }
+  function jfLoadPaint() {
+    var el = $('jfload'), asking = !$('vod-ask').classList.contains('hidden');
+    el.classList.toggle('hidden', !jfL.on || asking);
+    if (!jfL.on) return;
+    var sec = Math.floor((Date.now() - jfL.t0) / 1000);
+    $('jl-msg').textContent = jfL.msg;
+    $('jl-sec').textContent = sec >= 2 ? sec + ' שניות' : '';
+    $('jl-hint').textContent = sec >= 15 ? 'סרט גדול לוקח לשרת יותר זמן להכין — עוד רגע' : '';
+    $('jl-title').textContent = (current && current.jfId && current.name) || jfL.title || '';
+  }
+  setInterval(function () {
+    if (!jfL.on) return;
+    var playing = mode === 'player' && current && current.jfId && !video.paused && video.readyState >= 3 && video.currentTime > 0.3;
+    if (playing && Math.abs(video.currentTime - (jfL.ct || 0)) > 0.2) { jfL.ct = 0; jfLoadOff(); return; }
+    jfL.ct = video.currentTime;
+    var waiting = vodBusy || !$('vod-ask').classList.contains('hidden') || (mode === 'player' && current && current.jfId);
+    if (!waiting) { jfLoadOff(); return; }                                  // cancelled (back) or another channel
+    jfLoadPaint();
+  }, 500);
+  video.addEventListener('waiting', function () { if (current && current.jfId && mode === 'player' && !jfL.on) jfLoad('טוען…'); });
   function jfPlay(it, title) {
     if (vodBusy) return;
     var id = it.jf.id, sess = Math.random().toString(36).slice(2), direct = jfCaps().hevc;
     var name = it.jf.series ? it.jf.series + ' · ' + title : title;
-    vodBusy = true; toast('טוען…');
+    vodBusy = true; jfL.title = name; jfL.ct = 0; jfLoad('בודק את מהירות החיבור לשרת…');
     jfStream(id, sess, direct).then(function (st) {
       vodBusy = false;
-      var ch = { key: 'jf:' + jf.u + ':' + id, jfId: id, jfSess: st.sess, jfDirect: direct, name: name, logo: it.img, cats: [], sources: [st.url], quality: '', flags: [], num: '', vod: true, prog: vodProg ? vodProg.t : 'VOD' };
+      var ch = { key: 'jf:' + jf.u + ':' + id, jfSub: st.sub || null, jfId: id, jfSess: st.sess, jfDirect: direct, name: name, logo: it.img, cats: [], sources: [st.url], quality: '', flags: [], num: '', vod: true, prog: vodProg ? vodProg.t : 'VOD' };
       var saved = vodPos()[ch.key];
       if (!saved && it.jf.pos > 20) saved = { t: Math.floor(it.jf.pos), d: 0 };          // stopped elsewhere (another Jellyfin app)
+      if (st.heb) toast('🔊 מדובב לעברית');
       if (saved) askResume(ch, saved); else startEpisode(ch, 0);
       jfReq('POST', '/Sessions/Playing', { ItemId: id, PlaySessionId: st.sess, PositionTicks: 0, CanSeek: true, PlayMethod: 'Transcode' }).catch(function () {});
     }).catch(function (e) {
-      vodBusy = false;
+      vodBusy = false; jfLoadOff();
       toast(e && e.code === 'NotAllowed' ? 'למשתמש הזה אין הרשאה לנגן בשרת' : 'השרת לא הצליח להכין את הסרט (' + (e && (e.code || e.status)) + ')');
     });
   }
@@ -3273,11 +3399,11 @@
     dlog('jf convert: ' + why);
     if (remember) { var m = load('tv.jf.caps', {}) || {}; m.nohevc = true; save('tv.jf.caps', m); }
     var at = video.currentTime || 0;
-    toast(remember ? 'הטלוויזיה לא מציגה את הקובץ המקורי — עובר להמרה בשרת' : 'עובר להמרה בשרת');
+    toast(remember ? 'הטלוויזיה לא מציגה את הקובץ המקורי — עובר להמרה בשרת' : 'עובר להמרה בשרת'); jfLoad('עובר להמרה בשרת…');
     ch.jfDirect = false;
     jfStream(ch.jfId, ch.jfSess, false).then(function (st) {
       if (current !== ch) return;
-      var ch2 = Object.assign({}, ch, { jfDirect: false, sources: [st.url] });
+      var ch2 = Object.assign({}, ch, { jfDirect: false, sources: [st.url], jfSub: st.sub || ch.jfSub });
       play(ch2, [ch2], false); if (at > 2) seekWhenReady(ch2, at);
     }).catch(function () { toast('השרת לא הצליח להמיר את הסרט'); });
     return true;
@@ -3313,7 +3439,7 @@
     if (jfWatch.low >= 2) return;
     jfWatch.low++; jfBps = Math.max(2e6, (jfBps || 20e6) / 2.5); jfBpsAt = Date.now();
     dlog('jf stuck → ' + Math.round(jfBps / 1e6) + ' Mb/s');
-    toast('החיבור לשרת איטי — עובר לאיכות נמוכה יותר');
+    toast('החיבור לשרת איטי — עובר לאיכות נמוכה יותר'); jfLoad('החיבור איטי — מכין איכות נמוכה יותר…');
     var at = ct;
     jfStream2(ch.jfId, ch.jfSess, false, Math.round(jfBps)).then(function (st) {
       if (current !== ch) return;

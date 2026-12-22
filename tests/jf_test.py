@@ -66,20 +66,23 @@ async def main():
         res['themed rows: Israeli films, nostalgia, top rated, not seen yet'] = all(any(w in r for r in rows) for w in ('סרטים ישראליים', 'נוסטלגיה', 'הכי מדורגים', 'עוד לא ראית'))
         res['no "new in Collections"-style rows'] = not any('חדש ב' in r or 'Collections' in r for r in rows)
         res['library fills the whole screen (channels screen hidden)'] = await ev("getComputedStyle(document.getElementById('rows-viewport')).visibility==='hidden' && getComputedStyle(document.getElementById('hero')).visibility==='hidden' && document.getElementById('vod').getBoundingClientRect().width >= innerWidth-2")
-        res['wide cards like the channels screen (%sx%s)' % tuple(await ev("(()=>{const v=document.querySelector('#vod-rows .vc .vi');return [v.offsetWidth,v.offsetHeight]})()"))] = await ev("(()=>{const v=document.querySelector('#vod-rows .vc .vi');return v.offsetWidth>=320 && v.offsetWidth>v.offsetHeight*1.5})()")
+        res['wide cards like the channels screen (%sx%s)' % tuple(await ev("(()=>{const v=document.querySelector('#vod-rows .vc .vi');return [v.offsetWidth,v.offsetHeight]})()"))] = await ev("(()=>{const v=document.querySelector('#vod-rows .vc .vi');return v.offsetWidth>=240 && v.offsetWidth>v.offsetHeight*1.5})()")
         res['summary of the card in focus shown at the top'] = await ev("!document.getElementById('vod-info').classList.contains('hidden') && document.getElementById('vi-desc').textContent.length > 3 && document.getElementById('vi-meta').textContent.length > 3")
         res['kept only on this device'] = json.loads(await ev("localStorage.getItem('tv.jf')"))['t'] == 'TOK1'
         await pg.screenshot(path='jf_library.png')
         # a film stopped in the middle: asks to carry on
         await key('Enter'); await pg.wait_for_timeout(1200)
         res['film stopped in the middle: asks carry on / from start'] = await ev("!document.getElementById('vod-ask').classList.contains('hidden')")
-        await key('Enter')
+        await key('Enter'); await pg.wait_for_timeout(1500)
+        res['while the film loads: spinner + what is happening'] = await ev("!document.getElementById('jfload').classList.contains('hidden') && document.getElementById('jl-msg').textContent.length > 3")
         for _ in range(40):
             await pg.wait_for_timeout(500)
             if await ev("document.getElementById('video').currentTime > 50"): break
         await pg.wait_for_timeout(1500)
         t = await ev("document.getElementById('video').currentTime")
         res['carries on from 1:00 (%.0f s)' % t] = 55 < t < 75 and await ev("!document.getElementById('video').paused && document.body.classList.contains('player')")
+        res['Hebrew dubbing picked by itself'] = await ev("fetch('http://127.0.0.1:8099/jf/__qc').then(r=>r.json()).then(j=>j.aud)") == '2'
+        res['spinner gone once the film plays'] = await ev("document.getElementById('jfload').classList.contains('hidden')")
         res['plays the best picture (1080p level)'] = await ev("document.getElementById('video').videoHeight") > 0
         # the time bar works here too
         await key('Enter'); await pg.wait_for_timeout(300)
@@ -97,6 +100,8 @@ async def main():
             await key('ArrowDown'); await pg.wait_for_timeout(150)
         await key('Enter'); await pg.wait_for_timeout(1500)
         res['series opens its episodes'] = await vis('#vod-eps')
+        res['episodes as picture cards with season tab, watched ✓ and summary'] = await ev("document.querySelectorAll('#ve-list .je-card').length >= 4 && !!document.querySelector('.je-tab') && !!document.querySelector('.je-card.seen .je-badge') && !!document.querySelector('.je-desc')")
+        await pg.screenshot(path='jf_eps.png')
         res['focus on the first episode not watched'] = 'פרק 3' in (await ev("document.querySelector('.ve-it.f')?.textContent || ''"))
         await key('Enter'); await pg.wait_for_timeout(3500)
         res['episode plays'] = await ev("!document.getElementById('video').paused && document.body.classList.contains('player')")
