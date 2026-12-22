@@ -62,7 +62,18 @@ async def main():
         res['rows: carry on, next episode, films, series (no music)'] = rows; 
         allrows = await ev("(()=>{return document.getElementById('vod-rows').innerText})()")
         res['rows ok'] = any('להמשיך' in r for r in rows) and any('הפרק הבא' in r for r in rows) and 'מוזיקה' not in allrows
-        res['genre rows in Hebrew (action yes, tiny comedy no)'] = any('אקשן' in r for r in rows) and not any('קומדיה' in r for r in rows)
+        await key('ArrowUp'); await pg.wait_for_timeout(150); await key('ArrowLeft'); await pg.wait_for_timeout(300)
+        res['tabs: home / films / series (films tab chosen)'] = await ev("document.querySelector('.vt-tab.on')?.textContent || ''") == '🎬 סרטים'
+        await key('ArrowDown'); await pg.wait_for_timeout(200)
+        mrows = []
+        for _ in range(25):
+            for h in await ev("[...document.querySelectorAll('#vod-rows .vr h3')].map(h=>h.textContent)"):
+                if h not in mrows: mrows.append(h)
+            await key('ArrowDown'); await pg.wait_for_timeout(50)
+        res['films tab rows: ' + ', '.join(mrows[:6])] = len(mrows) >= 3
+        res['genre rows in Hebrew (action yes, tiny comedy no)'] = any('אקשן' in r for r in mrows) and not any('קומדיה' in r for r in mrows)
+        for _ in range(30): await key('ArrowUp'); await pg.wait_for_timeout(30)
+        await key('ArrowRight'); await pg.wait_for_timeout(300); await key('ArrowDown'); await pg.wait_for_timeout(300)
         res['themed rows: Israeli films, nostalgia, top rated, not seen yet'] = all(any(w in r for r in rows) for w in ('סרטים ישראליים', 'נוסטלגיה', 'הכי מדורגים', 'עוד לא ראית'))
         res['no "new in Collections"-style rows'] = not any('חדש ב' in r or 'Collections' in r for r in rows)
         res['library fills the whole screen (channels screen hidden)'] = await ev("getComputedStyle(document.getElementById('rows-viewport')).visibility==='hidden' && getComputedStyle(document.getElementById('hero')).visibility==='hidden' && document.getElementById('vod').getBoundingClientRect().width >= innerWidth-2")
@@ -105,12 +116,38 @@ async def main():
         res['focus on the first episode not watched'] = 'פרק 3' in (await ev("document.querySelector('.ve-it.f')?.textContent || ''"))
         await key('Enter'); await pg.wait_for_timeout(3500)
         res['episode plays'] = await ev("!document.getElementById('video').paused && document.body.classList.contains('player')")
+        for _ in range(20):
+            if await ev("isFinite(document.getElementById('video').duration) && document.getElementById('video').duration > 60"): break
+            await pg.wait_for_timeout(500)
+        print('DUR', await ev("String(document.getElementById('video').duration)"))
+        await ev("(v=>{if(isFinite(v.duration))v.currentTime=v.duration-18})(document.getElementById('video'))"); await pg.wait_for_timeout(2500)
+        res['near the end: "next episode" card with countdown'] = await ev("!document.getElementById('jfnext').classList.contains('hidden') && document.getElementById('jfnext').innerText.includes('פרק 4')")
+        await pg.screenshot(path='jf_next.png')
+        await key('Enter'); await pg.wait_for_timeout(1200)
+        for _ in range(30):
+            await pg.wait_for_timeout(500)
+            if await ev("document.getElementById('video').currentTime > 1"): break
+        res['OK: the next episode plays'] = await ev("document.body.classList.contains('player') && document.getElementById('video').currentTime > 1 && document.getElementById('jfnext').classList.contains('hidden')")
         await key('Escape'); await pg.wait_for_timeout(800); await key('Escape'); await pg.wait_for_timeout(400)
+        # back to the channels screen: "carry on watching" row with the VOD
+        await key('Escape'); await pg.wait_for_timeout(300); await key('Escape'); await pg.wait_for_timeout(1500)
+        res['channels screen: "carry on watching" row from VOD'] = await ev("[...document.querySelectorAll('#rows .row-title, #rows h2, #rows h3')].some(h=>h.textContent.includes('ממשיכים לצפות')) || document.getElementById('rows').innerText.includes('ממשיכים לצפות')")
+        res['its cards show the picture'] = await ev("!!document.querySelector('#rows .card.jfcard img')")
+        await pg.screenshot(path='jf_main_row.png')
+        # back into the library
+        await ev("document.querySelector('[data-action=jf]').click()"); await pg.wait_for_timeout(1500)
+        res['library opens at once (kept on the TV)'] = await ev("document.querySelectorAll('#vod-rows .vc').length > 0")
         # search, then the server settings next to it
         for _ in range(8): await key('ArrowUp'); await pg.wait_for_timeout(80)
+        for _ in range(8):
+            if await ev("document.getElementById('vod-q').parentNode.classList.contains('f')"): break
+            await key('ArrowLeft'); await pg.wait_for_timeout(120)
         await key('Enter'); await pg.wait_for_timeout(200); await pg.keyboard.type('7'); await key('Enter'); await pg.wait_for_timeout(1500)
-        res['search finds films on the server'] = 'סרט מספר 7' in await ev("document.getElementById('vod-rows').innerText")
+        res['search finds films on the server'] = 'סרט מספר 7' in await ev("document.querySelector('#vod-rows .vr h3').textContent + document.getElementById('vod-rows').innerText") and '"7"' in await ev("document.querySelector('#vod-rows .vr h3').textContent")
         for _ in range(4): await key('ArrowUp'); await pg.wait_for_timeout(80)
+        for _ in range(8):
+            if await ev("document.getElementById('vod-q').parentNode.classList.contains('f')"): break
+            await key('ArrowLeft'); await pg.wait_for_timeout(120)
         await key('ArrowLeft'); await pg.wait_for_timeout(150)
         res['settings button next to search'] = await ev("document.getElementById('vod-set').classList.contains('f')")
         await key('Enter'); await pg.wait_for_timeout(400)

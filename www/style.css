@@ -870,10 +870,6 @@ body.vod-open #app > .bg,body.vod-open #app > .topbar,body.vod-open #app > #rows
 body.vod-open #fring{visibility:hidden}
 body.vod-open #vod{inset:0;width:auto;left:0;right:0}
 /* Jellyfin: wide cards like the channels screen, a good size for the TV */
-#vod.jf .vc{width:256px}
-#vod.jf .vc .vi{height:144px}
-html.touch #vod.jf .vc{width:200px}
-html.touch #vod.jf .vc .vi{height:112px}
 
 /* the programme in focus: name, details, summary (and a still from it) */
 #vod-info{position:relative;height:210px;margin:0 0 14px;flex:none;border-radius:20px;overflow:hidden;background:#160a10}
@@ -942,3 +938,67 @@ html.touch .je-n{font-size:28px}
 
 video::cue{font-size:46px;line-height:1.3;background:rgba(0,0,0,.55);color:#fff;font-family:inherit}
 html.touch video::cue{font-size:20px}
+
+/* ===== Jellyfin library, big-screen layout: hero behind the top bar, big landscape cards ===== */
+#vod.jf{padding:0}
+#vod.jf .vod-head{position:relative;z-index:3;padding:26px 80px 0;margin:0;gap:28px}
+#vod.jf .vod-head h2{font-size:30px;white-space:nowrap;opacity:.85}
+#vod-tabs{display:flex;gap:10px;flex:1;justify-content:flex-start}
+.vt-tab{padding:10px 26px;border-radius:30px;font-size:26px;font-weight:700;color:rgba(255,255,255,.72);border:3px solid transparent;white-space:nowrap}
+.vt-tab.on{color:#fff;box-shadow:inset 0 -4px 0 var(--accent,#e8b07a)}
+.vt-tab.f{background:var(--accent,#e8b07a);color:#fff;box-shadow:none;border-color:#fff}
+#vod.jf .vod-search{flex:0 0 360px}
+#vod.jf #vod-info{position:absolute;top:0;left:0;right:0;height:500px;margin:0;border-radius:0;background:#0d0609;z-index:1}
+#vod.jf #vi-bg{top:0;left:0;width:1190px;height:500px;border-radius:0;transition:opacity .3s;
+  -webkit-mask-image:linear-gradient(to left,transparent 0,#000 45%),linear-gradient(to top,transparent 0,#000 30%);mask-image:linear-gradient(to left,transparent 0,#000 45%);-webkit-mask-composite:source-in}
+#vod.jf #vod-info::after{content:"";display:block;position:absolute;left:0;right:0;bottom:0;height:120px;background:linear-gradient(transparent,#0d0609)}
+#vod.jf .vi-text{top:130px;right:80px;left:auto;width:760px}
+#vod.jf #vi-title{font-size:54px;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;text-shadow:0 2px 12px rgba(0,0,0,.6)}
+#vod.jf #vi-meta{font-size:24px;margin:12px 0}
+#vod.jf #vi-desc{font-size:23px;line-height:1.45;-webkit-line-clamp:3}
+#vi-prog{margin-top:14px;font-size:20px;color:rgba(255,255,255,.75)}
+#vi-prog i{display:inline-block;vertical-align:middle;width:300px;height:6px;border-radius:3px;background:rgba(255,255,255,.18);margin-left:14px;overflow:hidden}
+#vi-prog b{display:block;height:100%;background:var(--accent,#e8b07a)}
+#vod.jf #vod-rows{position:relative;z-index:2;margin-top:350px;padding:18px 80px 0}
+#vod.jf .vr{margin-bottom:26px}
+#vod.jf .vr h3{font-size:30px;margin:0 0 14px}
+#vod.jf .vr-track{gap:0;padding:6px 6px 8px}
+#vod.jf .vc{width:400px;margin-left:28px;position:relative;border:0;border-radius:16px;outline:4px solid transparent;outline-offset:0;transition:transform .18s,box-shadow .18s;background:#1c0b14}
+#vod.jf .vc .vi{height:225px}
+#vod.jf .vc .vt{position:absolute;left:0;right:0;bottom:0;padding:40px 16px 12px;font-size:23px;font-weight:700;background:linear-gradient(transparent,rgba(0,0,0,.88));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;height:auto}
+#vod.jf .vc .vpct{left:0;right:0;bottom:0;height:6px;border-radius:0}
+#vod.jf .vc.f{outline-color:#fff;transform:scale(1.08);box-shadow:0 18px 40px rgba(0,0,0,.6);z-index:2}
+#vod.jf .vr:not(:first-child) .vc{opacity:.78}
+html.touch #vod.jf #vod-info{display:none}
+html.touch #vod.jf #vod-rows{margin-top:0;padding:10px}
+html.touch #vod.jf .vc{width:220px;margin-left:12px}
+html.touch #vod.jf .vc .vi{height:124px}
+html.touch #vod.jf .vc .vt{font-size:15px;padding:24px 8px 6px}
+html.touch #vod-tabs{overflow-x:auto}
+html.touch .vt-tab{font-size:15px;padding:6px 12px}
+html.touch #vod.jf .vod-head{padding:10px}
+#vod.jf .vod-foot{display:none}
+
+/* next episode card, bottom left over the film */
+#jfnext{position:absolute;left:70px;bottom:90px;z-index:24;width:760px;display:flex;gap:22px;align-items:center;padding:20px;border-radius:22px;background:rgba(14,5,10,.9);border:2px solid rgba(255,255,255,.14);box-shadow:0 20px 60px rgba(0,0,0,.6);direction:rtl}
+#jfnext.hidden{display:none}
+#jfnext img{width:300px;height:169px;object-fit:cover;border-radius:14px;flex:none}
+.jn-t{flex:1;display:flex;flex-direction:column;gap:6px;text-align:right}
+.jn-t small{font-size:20px;color:var(--accent,#e8b07a);font-weight:700}
+.jn-t b{font-size:28px}
+.jn-t span{font-size:22px;color:rgba(255,255,255,.8);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.jn-go{position:relative;margin-top:10px;height:52px;border-radius:14px;background:rgba(255,255,255,.14);overflow:hidden}
+.jn-go i{position:absolute;top:0;bottom:0;right:0;background:var(--accent,#e8b07a);transition:width .5s linear}
+.jn-go em{position:relative;display:block;font-style:normal;font-size:22px;font-weight:800;line-height:52px;text-align:center}
+.jn-k{font-size:17px;color:rgba(255,255,255,.5)}
+html.touch #jfnext{position:fixed;left:10px;right:10px;bottom:20px;width:auto;padding:10px}
+html.touch #jfnext img{width:130px;height:73px}
+
+#vod.jf .vod-head h2{display:none}
+#vod.jf .vod-search{flex:0 0 300px}
+
+/* "carry on watching" cards on the channels screen: the picture fills the card */
+.card.jfcard img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.card.jfcard .name{z-index:1;background:linear-gradient(transparent,rgba(0,0,0,.85));padding-top:26px}
+.jc-bar{position:absolute;left:0;right:0;bottom:0;height:5px;background:rgba(0,0,0,.5);z-index:2}
+.jc-bar b{display:block;height:100%;background:var(--accent,#e8b07a)}
