@@ -50,6 +50,15 @@ class H(http.server.SimpleHTTPRequestHandler):
         self.send_header('Access-Control-Allow-Headers','X-Emby-Authorization, X-Emby-Token, Content-Type'); self.end_headers()
     # a small Jellyfin media server: two libraries (films, series), Quick Connect and user/password sign-in
     QC={'polls':0}
+    PNG=None
+    @staticmethod
+    def poster():                            # a plain poster picture, made once
+        if H.PNG is None:
+            import io
+            from PIL import Image, ImageDraw
+            im=Image.new('RGB',(280,420),(40,90,160)); ImageDraw.Draw(im).rectangle([30,160,250,260],fill=(240,200,80))
+            bb=io.BytesIO(); im.save(bb,'PNG'); H.PNG=bb.getvalue()
+        return H.PNG
     FL={}
     def jf(self, method):
         import json, urllib.parse as up
@@ -65,7 +74,7 @@ class H(http.server.SimpleHTTPRequestHandler):
         if p=='/Users/AuthenticateWithQuickConnect': return out(AUTH)
         if p=='/Users/AuthenticateByName': return out(AUTH) if body.get('Username')=='omri' and body.get('Pw')=='pw' else out({},401)
         if p.startswith('/Items/') and '/Images/' in p:
-            b=open(os.path.join(HERE,'jf_img.png'),'rb').read(); self.send_response(200); self.send_header('Content-Type','image/png'); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b); return
+            b=H.poster(); self.send_response(200); self.send_header('Content-Type','image/png'); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b); return
         if p.startswith('/Videos/'):
             if p.endswith('master.m3u8'):
                 if q.get('api_key',[''])[0]!='TOK1': return out({},401)
