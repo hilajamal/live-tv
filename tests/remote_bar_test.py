@@ -36,31 +36,61 @@ async def main():
         m=re.search(r'לפני (\d+) דק',t); return int(m.group(1)) if m else -1
     await pg.keyboard.press('Enter'); await pg.wait_for_timeout(3000)
     vis=lambda: pg.evaluate("document.getElementById('cubar').classList.contains('show')")
-    foc=lambda: pg.evaluate("document.querySelector('#cubar .f')?.dataset.a")
+    foc=lambda: pg.evaluate("document.querySelector('#cubar .cu-btns .f')?.dataset.a")
+    onbar=lambda: pg.evaluate("document.getElementById('cubar').classList.contains('on-bar')")
+    paused=lambda: pg.evaluate("document.getElementById('video').paused")
     res['live plays']=await playing()
-    # OK opens the bar, focus on "from the start"
+    # OK: the bar opens on the time bar, the broadcast keeps running (like Sting)
     await pg.keyboard.press('Enter'); await pg.wait_for_timeout(500)
-    res['OK opens bar']=await vis(); res['focus on start']=(await foc())=='start'
+    res['OK opens the bar, on the time bar']=await vis() and await onbar()
+    res['first OK does not pause']=not await paused()
     await pg.screenshot(path='remote_bar.png')
+    # OK again: pause; and again: play
+    await pg.keyboard.press('Enter'); await pg.wait_for_timeout(500); res['second OK pauses']=await paused()
+    await pg.wait_for_timeout(7500); res['bar stays while paused']=await vis()
+    await pg.keyboard.press('Enter'); await pg.wait_for_timeout(2500); res['third OK plays']=not await paused()
+    await pg.keyboard.press('Escape'); await pg.wait_for_timeout(300)
+    # ◀ on the bar: moves a marker (10 s a press), the picture jumps there once you stop
+    await pg.keyboard.press('Enter'); await pg.wait_for_timeout(400)
+    for _ in range(3): await pg.keyboard.press('ArrowLeft'); await pg.wait_for_timeout(600)
+    res['marker shows where you will be']='לפני' in await pg.evaluate("document.getElementById('cu-tip').textContent")
+    await pg.screenshot(path='seek_bar_moving.png')
+    await pg.wait_for_timeout(3500)
+    t=await bar(); res['3×◀ banner']=t; res['moved back about 30 s']='שנ' in t and await playing()
+    # holding ◀: faster and faster
+    for _ in range(30): await pg.keyboard.press('ArrowLeft'); await pg.wait_for_timeout(50)
+    await pg.wait_for_timeout(4000)
+    t=await bar(); res['held ◀ banner']=t; res['holding ◀ went far back (>30 min)']=mins(t)>30 and await playing()
+    # ▼ to the buttons: "from the start"
+    await pg.keyboard.press('ArrowDown'); await pg.wait_for_timeout(200)
+    for _ in range(3):
+        if await foc()=='start': break
+        await pg.keyboard.press('ArrowLeft'); await pg.wait_for_timeout(150)
+    res['▼ then ◀ reaches "from the start"']=(await foc())=='start'
     await pg.keyboard.press('Enter'); await pg.wait_for_timeout(5000)
-    t=await bar(); res['start over banner']=t; res['start over ~40 min back']=39<=mins(t)<=41; res['start over plays']=await playing()
-    # back closes the bar but stays in the player
+    t=await bar(); res['start over banner']=t; res['start over = start of the programme being watched (~100 min)']=99<=mins(t)<=101 and await playing()
+    # ◀ while the bar is closed (watching back): opens the bar and moves
     await pg.keyboard.press('Escape'); await pg.wait_for_timeout(400)
     res['back closes bar, stays in player']=(not await vis()) and await pg.evaluate("document.body.classList.contains('player')")
-    # ◀ pressed 4 times quickly = 2 minutes back, applied once
-    for _ in range(4): await pg.keyboard.press('ArrowLeft'); await pg.wait_for_timeout(150)   # ◀ = back
-    await pg.wait_for_timeout(3000)
-    t=await bar(); res['4×◀ banner']=t; res['~42 min back']=41<=mins(t)<=43
-    # OK, move to "live" with ◀, OK = live
-    await pg.keyboard.press('Enter'); await pg.wait_for_timeout(400)
-    for _ in range(4): await pg.keyboard.press('ArrowRight'); await pg.wait_for_timeout(120)
-    res['focus moved to live']=(await foc())=='live'
+    await pg.keyboard.press('ArrowLeft'); await pg.wait_for_timeout(300)
+    res['◀ watching back opens the bar on the time bar']=await vis() and await onbar()
+    await pg.wait_for_timeout(2500)
+    # "back to live"
+    await pg.keyboard.press('ArrowDown'); await pg.wait_for_timeout(200)
+    for _ in range(4):
+        if await foc()=='live': break
+        await pg.keyboard.press('ArrowLeft'); await pg.wait_for_timeout(150)
+    res['"back to live" button']=(await foc())=='live'
     await pg.keyboard.press('Enter'); await pg.wait_for_timeout(3000)
     res['live again']=(await bar())=='' and await playing()
+    res['no 30-second buttons']=await pg.evaluate("!document.querySelector('#cubar [data-a=back],#cubar [data-a=fwd],#cubar [data-a=pp]')")
     # programme list inside the channel: OK → ▶ (to "all programmes") → OK, browse ▲▼, OK on a past one plays it from its start
     await pg.keyboard.press('Escape'); await pg.wait_for_timeout(300)   # close the bar left open after "live"
     plf=lambda: pg.evaluate("document.querySelector('#plist .pl-it.f .pl-n')?.textContent")
-    await pg.keyboard.press('Enter'); await pg.wait_for_timeout(300); await pg.keyboard.press('ArrowLeft'); await pg.wait_for_timeout(200)
+    await pg.keyboard.press('Enter'); await pg.wait_for_timeout(300); await pg.keyboard.press('ArrowDown'); await pg.wait_for_timeout(200)
+    for _ in range(3):
+        if await foc()=='list': break
+        await pg.keyboard.press('ArrowRight'); await pg.wait_for_timeout(150)
     res['focus on list']=(await foc())=='list'
     await pg.keyboard.press('Enter'); await pg.wait_for_timeout(500)
     res['list open']=await pg.evaluate("document.getElementById('plist').classList.contains('show')")
@@ -78,8 +108,10 @@ async def main():
     t=await bar(); res['past programme banner']=t; res['plays ~100 min back']=99<=mins(t)<=101 and await playing()
     res['list closed']=not await pg.evaluate("document.getElementById('plist').classList.contains('show')")
     # back closes the list without leaving the player
-    await pg.keyboard.press('Enter'); await pg.wait_for_timeout(300)
-    for _ in range(2): await pg.keyboard.press('ArrowLeft'); await pg.wait_for_timeout(120)
+    await pg.keyboard.press('Enter'); await pg.wait_for_timeout(300); await pg.keyboard.press('ArrowDown'); await pg.wait_for_timeout(200)
+    for _ in range(3):
+        if await foc()=='list': break
+        await pg.keyboard.press('ArrowRight'); await pg.wait_for_timeout(150)
     await pg.keyboard.press('Enter'); await pg.wait_for_timeout(400)
     res['list marks the programme being watched']=await pg.evaluate("!!document.querySelector('#plist .pl-it.watch')")
     await pg.keyboard.press('Escape'); await pg.wait_for_timeout(300)

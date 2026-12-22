@@ -29,7 +29,7 @@ run "All: update applied back on the list, same spot"       "back to list: versi
 build 9999999999
 run "TV: yes channel numbers, typing 55, up = higher number, instant radio switch" "NUMBERS PASS" python3 numbers_test.py
 run "TV: catch-up — start over, rewind, live, pause live, replay from guide" "CATCHUP PASS" python3 catchup_test.py
-run "Samsung remote without colour keys: OK menu — start over, rewind, live" "REMOTE_BAR PASS" python3 remote_bar_test.py
+run "TV: OK time bar (Sting-style) — OK pause, ◀▶ move, hold = faster, buttons" "REMOTE_BAR PASS" python3 remote_bar_test.py
 run "TV + phone: concerts & plays from the Kan archive — browse, play, seek, back" "VOD PASS" python3 vod_test.py
 run "TV: FreeTV special/missing channels added automatically" "FREETV_EXTRA PASS" python3 freetv_extra_test.py
 run "TV + phone: TV guide screen"                        "phone errors: \[\]" python3 guide_test.py

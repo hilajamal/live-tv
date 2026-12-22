@@ -87,25 +87,20 @@ async def main():
     t=await pg.evaluate("document.getElementById('tsbar').innerText"); res['progress banner']=t; res['shows duration']='2:00' in t
     # ▶ ×2 = +60 s
     t0=await pg.evaluate("document.getElementById('video').currentTime")
-    await pg.keyboard.press('ArrowRight'); await pg.wait_for_timeout(150); await pg.keyboard.press('ArrowRight');   # ▶ = forward
+    for _ in range(5): await pg.keyboard.press('ArrowRight'); await pg.wait_for_timeout(150)   # ▶ = forward on the time bar, faster as you go (10 s ×4, then 30 s)
     await pg.wait_for_timeout(2500)
-    t1=await pg.evaluate("document.getElementById('video').currentTime"); res['▶▶ = forward 60 s']=t1-t0>50
+    t1=await pg.evaluate("document.getElementById('video').currentTime"); res['▶×5 = forward ~70 s']=60<t1-t0<85
     cur=lambda: pg.evaluate("document.getElementById('video').currentTime")
-    await pg.keyboard.press('ArrowLeft'); await pg.wait_for_timeout(1800); t2=await cur(); res['◀ = back 30 s']=20<t1-t2<40
-    # the bar buttons: "30 שנ׳ אחורה" goes back, "30 שנ׳ קדימה" goes forward
-    async def bar_press(a):
+    await pg.keyboard.press('ArrowLeft'); await pg.wait_for_timeout(2200); t2=await cur(); res['◀ = back 10 s']=4<t1-t2<18
+    res['◀ ▶ open the time bar']=await pg.evaluate("document.getElementById('cubar').classList.contains('show')")
+    await pg.keyboard.press('Escape'); await pg.wait_for_timeout(300)
+    # the bar: OK opens it, ◀◀◀ moves back 30 s, ▶▶▶ forward again
+    async def bar_move(key,n):
       await pg.keyboard.press('Enter'); await pg.wait_for_timeout(300)
-      for _ in range(6):
-        if await pg.evaluate("document.querySelector('#cubar .f')?.dataset.a")==a: break
-        await pg.keyboard.press('ArrowLeft'); await pg.wait_for_timeout(80)
-      for _ in range(6):
-        if await pg.evaluate("document.querySelector('#cubar .f')?.dataset.a")==a: break
-        await pg.keyboard.press('ArrowRight'); await pg.wait_for_timeout(80)
-      lbl=await pg.evaluate("document.querySelector('#cubar .f small')?.textContent")
-      await pg.keyboard.press('Enter'); await pg.wait_for_timeout(1500); await pg.keyboard.press('Escape'); await pg.wait_for_timeout(300)
-      return lbl
-    t3=await cur(); l=await bar_press('back'); t4=await cur(); res['button "'+l+'" goes back']=('אחורה' in l) and 20<t3-t4<40
-    l=await bar_press('fwd'); t5=await cur(); res['button "'+l+'" goes forward']=('קדימה' in l) and 25<t5-t4<40
+      for _ in range(n): await pg.keyboard.press(key); await pg.wait_for_timeout(600)
+      await pg.wait_for_timeout(1800); await pg.keyboard.press('Escape'); await pg.wait_for_timeout(300)
+    t3=await cur(); await bar_move('ArrowLeft',3); t4=await cur(); res['bar: ◀×3 goes back 30 s']=20<t3-t4<40
+    await bar_move('ArrowRight',1); t5=await cur(); res['bar: ▶ goes forward 10 s']=5<t5-t4<20
     # left by mistake and back in: carries on from the same moment, not from the start
     await pg.keyboard.press('Escape'); await pg.wait_for_timeout(600)
     await pg.keyboard.press('Enter'); await pg.wait_for_timeout(1500)
@@ -123,14 +118,14 @@ async def main():
     await pg.keyboard.press('Enter'); await pg.wait_for_timeout(1500)
     await pg.keyboard.press('ArrowLeft'); await pg.wait_for_timeout(150); await pg.keyboard.press('Enter'); await pg.wait_for_timeout(3500)
     res['from the start: starts at 0']=(await cur())<8 and await pg.evaluate("document.body.classList.contains('player')")
-    l=await bar_press('fwd'); l=await bar_press('fwd')
+    await bar_move('ArrowRight',6)
     # back on the ask closes it and stays in the list
     await pg.keyboard.press('Escape'); await pg.wait_for_timeout(600); await pg.keyboard.press('Enter'); await pg.wait_for_timeout(1500)
     await pg.keyboard.press('Escape'); await pg.wait_for_timeout(300)
     res['back cancels the question']=await pg.evaluate("document.getElementById('vod-ask').classList.contains('hidden') && !document.getElementById('vod-eps').classList.contains('hidden') && !document.body.classList.contains('player')")
     await pg.keyboard.press('Enter'); await pg.wait_for_timeout(1500); await pg.keyboard.press('Enter'); await pg.wait_for_timeout(3000)
     # OK menu: "from the start"
-    await pg.keyboard.press('Enter'); await pg.wait_for_timeout(300)
+    await pg.keyboard.press('Enter'); await pg.wait_for_timeout(300); await pg.keyboard.press('ArrowDown'); await pg.wait_for_timeout(200)
     for _ in range(4):
       if await pg.evaluate("document.querySelector('#cubar .f')?.dataset.a")=='start': break
       await pg.keyboard.press('ArrowLeft'); await pg.wait_for_timeout(100)

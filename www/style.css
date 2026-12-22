@@ -494,16 +494,26 @@ html.touch #tsbar .ts-keys{display:none}
 html:not(.touch) body.player #rows-viewport,html:not(.touch) body.player .hero-info{visibility:hidden}
 
 /* remote control bar for catch-up (remotes without colour keys) */
-#cubar{direction:ltr;display:none;position:absolute;left:50%;bottom:300px;transform:translateX(-50%);gap:18px;z-index:7;background:rgba(20,6,12,.82);padding:16px 22px;border-radius:22px;border:1px solid rgba(255,255,255,.15)}
+#cubar{display:none;position:absolute;left:90px;right:90px;bottom:290px;z-index:7;flex-direction:column;gap:20px;background:rgba(14,5,9,.86);padding:22px 30px 20px;border-radius:22px;border:1px solid rgba(255,255,255,.14)}
 #cubar.show{display:flex}
-#cubar button{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:120px;padding:12px 10px;border-radius:16px;background:rgba(255,255,255,.08);color:#fff;font-size:40px;border:3px solid transparent;font-family:inherit}
-#cubar button small{font-size:20px;opacity:.9}
-#cubar button.f{border-color:#e8b07a;background:var(--accent);transform:scale(1.08)}
-#cubar button[data-a="live"]{color:#ff5a5a}
-#cubar button[data-a="live"] small{color:#fff}
+.cu-row{direction:ltr;display:flex;align-items:center;gap:22px}
+.cu-pp{width:40px;font-size:30px;color:#fff;text-align:center}
+.cu-track{position:relative;flex:1;height:8px;border-radius:4px;background:rgba(255,255,255,.16);transition:height .15s}
+.cu-avail{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:rgba(255,255,255,.3)}
+.cu-fill{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--accent)}
+.cu-knob{position:absolute;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:#fff;opacity:.55;transition:transform .15s,opacity .15s}
+#cubar.on-bar .cu-track{height:12px}
+#cubar.on-bar .cu-knob{opacity:1;transform:scale(1.35);box-shadow:0 0 0 6px rgba(194,51,95,.5)}
+.cu-tip{display:none;position:absolute;bottom:30px;left:50%;transform:translateX(-50%);background:#fff;color:#14060c;font-weight:700;font-size:22px;padding:5px 12px;border-radius:9px;white-space:nowrap;direction:rtl}
+.cu-time{min-width:260px;font-size:24px;color:#fff;font-variant-numeric:tabular-nums;text-align:right}
+.cu-btns{direction:rtl;display:flex;gap:16px}
+.cu-btns button{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:150px;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.08);color:#fff;font-size:32px;border:3px solid transparent;font-family:inherit}
+.cu-btns button small{font-size:20px;opacity:.9}
+.cu-btns button.f{border-color:#fff;background:var(--accent)}
 html.touch #cubar{display:none!important}
 
 #cubar button.na{display:none}
+
 /* the channel's own programme list inside the player: back 12 hours and forward */
 #plist{display:none;position:absolute;top:0;bottom:0;right:0;width:640px;z-index:8;background:linear-gradient(270deg,rgba(18,4,10,.96) 75%,rgba(18,4,10,.75));flex-direction:column;padding:34px 34px 28px 28px;color:#fff}
 #plist.show{display:flex}

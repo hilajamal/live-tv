@@ -1261,37 +1261,107 @@
   }
   // the time-shift banner: how far behind, which programme, and the keys
   // ---------- remote control bar: OK in the player opens it (for remotes without colour / ⏪⏩ keys) ----------
-  var cuFocus = 0, cuT = null, CU_ACTS = ['list', 'start', 'back', 'pp', 'fwd', 'live'];
+  // ---------- the player bar (like Sting): OK opens it on the time bar; OK again pauses / plays;
+  //            ◀ ▶ move along the bar (held: faster and faster), the picture jumps there once you stop; ▼ the buttons ----------
+  var cuFocus = 0, cuT = null, cuZone = 'bar', CU_ACTS = ['list', 'start', 'live'];
+  var scrub = null, scrubN = 0, scrubAt = 0, scrubT = null, cuTick = null;
   function cuOpen() { return $('cubar').classList.contains('show'); }
   function cuAvail(a) {
     if (current && current.vod) return a !== 'live';
-    return a === 'list' ? !!chProgs(current).length : a === 'pp' || canCatchup(current);
+    return a === 'list' ? !!chProgs(current).length : a === 'live' ? !!ts : canCatchup(current);
   }
-  function cuShow() {
-    var bar = $('cubar');
-    var bs = bar.querySelectorAll('button');
+  function cuBtns() { return $('cubar').querySelectorAll('.cu-btns button'); }
+  function cuShow(zone) {
+    var bs = cuBtns();
     for (var i = 0; i < bs.length; i++) bs[i].classList.toggle('na', !cuAvail(CU_ACTS[i]));
-    if (!cuOpen()) { cuFocus = CU_ACTS.indexOf(current.vod ? 'back' : !canCatchup(current) ? 'list' : ts ? 'back' : 'start'); }
-    bar.classList.add('show'); cuPaint(); showOSD(); cuArm();
+    if (!cuOpen()) { cuZone = zone || 'bar'; cuFocus = firstBtn(); }
+    $('cubar').classList.add('show'); showOSD(); cuPaint(); cuArm();
+    clearInterval(cuTick); cuTick = setInterval(function () { if (cuOpen()) cuPaint(); else clearInterval(cuTick); }, 500);
   }
-  function cuArm() { clearTimeout(cuT); cuT = setTimeout(cuHide, 7000); }
-  function cuHide() { clearTimeout(cuT); $('cubar').classList.remove('show'); }
+  function firstBtn() { for (var i = 0; i < CU_ACTS.length; i++) if (cuAvail(CU_ACTS[i])) return i; return 0; }
+  function cuArm() { clearTimeout(cuT); cuT = setTimeout(function () { if (video.paused || scrub != null) cuArm(); else cuHide(); }, 7000); }   // stays while paused
+  function cuHide() { clearTimeout(cuT); clearInterval(cuTick); if (scrub != null) scrubGo(); $('cubar').classList.remove('show'); }
+  // the bar's span: the programme being watched (or being moved to); a VOD: the whole video
+  function cuSpan(t) {
+    if (current && current.vod) return { s: 0, e: video.duration || 0, vod: true };
+    var p = chProgAt(current, t), now = Date.now();
+    if (p) return { s: p.s, e: p.e, p: p };
+    return { s: now - 3600e3, e: now };                          // no guide: the last hour
+  }
+  function cuPos() { return current && current.vod ? video.currentTime : wallNow(); }
+  function hms(ms) { var x = Math.max(0, Math.round(ms / 1000)), h = Math.floor(x / 3600), m = Math.floor(x % 3600 / 60), q = x % 60; return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m + ':' + (q < 10 ? '0' : '') + q; }
+  function clockOf(t) { var d = new Date(t); return (d.getHours() < 10 ? '0' : '') + d.getHours() + ':' + (d.getMinutes() < 10 ? '0' : '') + d.getMinutes(); }
   function cuPaint() {
-    var bs = $('cubar').querySelectorAll('button');
-    for (var i = 0; i < bs.length; i++) bs[i].classList.toggle('f', i === cuFocus);
+    if (!current) return;
+    var bar = $('cubar'), vod = !!current.vod, pos = cuPos(), at = scrub != null ? scrub : pos;
+    var sp = cuSpan(at), len = Math.max(1, sp.e - sp.s), unit = vod ? 1000 : 1;   // VOD in seconds → ms for the labels
+    var now = vod ? sp.e : Date.now();
+    var pct = function (t) { return Math.max(0, Math.min(100, (t - sp.s) / len * 100)) + '%'; };
+    $('cu-avail').style.width = pct(now);                        // what can be watched (up to the live broadcast)
+    $('cu-fill').style.width = pct(pos);
+    $('cu-knob').style.left = pct(at);
+    $('cu-pp').textContent = video.paused ? '▶︎' : '❚❚';
+    $('cu-time').textContent = hms((at - sp.s) * unit) + ' / ' + hms((Math.min(now, sp.e) - sp.s) * unit);
+    var tip = $('cu-tip');
+    if (scrub != null) {
+      tip.textContent = vod ? fmtClock(at) : clockOf(at) + (now - at > 20000 ? '  ·  לפני ' + fmtBehind((now - at) / 1000) : '  ·  שידור חי');
+      tip.style.display = 'block';
+    } else tip.style.display = 'none';
+    bar.classList.toggle('on-bar', cuZone === 'bar');
+    bar.classList.toggle('scrub', scrub != null);
+    var bs = cuBtns();
+    for (var i = 0; i < bs.length; i++) bs[i].classList.toggle('f', cuZone === 'btns' && i === cuFocus);
+  }
+  function canMove() { return !!(current && (current.vod || canCatchup(current))); }
+  // one press = 10 s; holding the arrow (or pressing fast) goes 30 s, 1 minute, 5 minutes a step
+  function scrubStep(dir) {
+    if (!canMove()) { toast('אין צפייה לאחור בערוץ הזה'); return; }
+    var now = Date.now();
+    scrubN = now - scrubAt < 450 ? scrubN + 1 : 0; scrubAt = now;
+    var sec = scrubN < 4 ? 10 : scrubN < 10 ? 30 : scrubN < 20 ? 60 : 300;
+    var vod = current.vod, at = scrub != null ? scrub : cuPos();
+    if (vod) scrub = Math.max(0, Math.min((video.duration || 0) - 2, at + dir * sec));
+    else scrub = Math.max(Date.now() - CU_MAX + 60000, Math.min(Date.now(), at + dir * sec * 1000));
+    cuPaint(); cuArm();
+    clearTimeout(scrubT); scrubT = setTimeout(scrubGo, 900);   // let go of the arrow → the picture jumps there
+  }
+  function scrubGo() {
+    clearTimeout(scrubT);
+    var t = scrub; scrub = null; scrubN = 0;
+    if (t == null || !current) { cuPaint(); return; }
+    if (current.vod) { video.currentTime = t; showTs(); cuPaint(); return; }
+    pausedAt = 0;
+    var delta = (t - wallNow()) / 1000;
+    if (t >= Date.now() - 15000) { if (ts) goLive(); else { var pr = video.play(); if (pr && pr.catch) pr.catch(function () {}); } }
+    else if (Math.abs(delta) >= 2) tsJump(delta);
+    cuPaint();
   }
   function cuDo(a) {
     if (a === 'list') { cuHide(); if (current && current.vod) window.tvBack(); else plShow(); return; }
     if (a === 'start') startOver();
-    else if (a === 'back') tsJump(-30);
-    else if (a === 'fwd') tsJump(30);
-    else if (a === 'pp') togglePause();
-    else if (a === 'live') { if (ts) goLive(); else toast('● כבר בשידור חי'); }
+    else if (a === 'live') { if (ts) goLive(); else toast('כבר בשידור חי'); }
+    var bs = cuBtns(); for (var i = 0; i < bs.length; i++) bs[i].classList.toggle('na', !cuAvail(CU_ACTS[i]));
+    if (!cuAvail(CU_ACTS[cuFocus])) { cuZone = 'bar'; }
+    cuPaint();
+  }
+  function cuOK() {
+    cuArm();
+    if (cuZone === 'btns') { cuDo(CU_ACTS[cuFocus]); return; }
+    if (scrub != null) { scrubGo(); return; }
+    togglePause(); cuPaint();
   }
   function cuKey(k) {
     cuArm();
-    var step = k === K.RIGHT ? 1 : k === K.LEFT ? -1 : 0;                           // the bar runs left to right, like a player
-    if (!step) { cuHide(); return false; }
+    if (cuZone === 'bar') {
+      if (k === K.LEFT || k === K.RIGHT || k === K.REW || k === K.FF) { scrubStep(k === K.RIGHT || k === K.FF ? 1 : -1); return true; }   // the bar runs left to right, like any player
+      if (k === K.DOWN) { if (cuAvail(CU_ACTS[cuFocus]) || (cuFocus = firstBtn(), cuAvail(CU_ACTS[cuFocus]))) { cuZone = 'btns'; cuPaint(); } return true; }
+      if (k === K.UP) { cuHide(); return true; }
+      return false;
+    }
+    if (k === K.UP) { cuZone = 'bar'; cuPaint(); return true; }
+    if (k === K.DOWN) { cuHide(); return true; }
+    var step = k === K.LEFT ? 1 : k === K.RIGHT ? -1 : 0;        // buttons read right to left (Hebrew)
+    if (!step) return false;
     for (var j = cuFocus + step; j >= 0 && j < CU_ACTS.length; j += step) if (cuAvail(CU_ACTS[j])) { cuFocus = j; break; }
     cuPaint(); return true;
   }
@@ -1520,7 +1590,7 @@
       var vupd = function () {
         if (!current || !current.vod) { el.innerHTML = ''; clearInterval(tsTimer); return; }
         el.innerHTML = '<span class="ts-badge">▶ ' + fmtClock(video.currentTime) + (video.duration ? ' / ' + fmtClock(video.duration) : '') + '</span>' +
-          '<span class="ts-prog">' + esc(current.name) + '</span><span class="ts-keys">OK — תפריט &nbsp; ◀ אחורה ▶ קדימה &nbsp; חזור — לרשימת הפרקים</span>';
+          '<span class="ts-prog">' + esc(current.name) + '</span><span class="ts-keys">OK — פס זמן &nbsp; ◀ ▶ הזזה על הפס &nbsp; חזור — לרשימת הפרקים</span>';
       };
       vupd(); tsTimer = setInterval(vupd, 1000); return;
     }
@@ -1530,7 +1600,7 @@
       var b = behindLive(), p = chProgAt(current, wallNow());
       el.innerHTML = '<span class="ts-badge">⏪ לפני ' + fmtBehind(b) + '</span>' +
         (p ? '<span class="ts-prog">' + esc(p.t) + ' · ' + rng(p) + '</span>' : '') +
-        '<span class="ts-keys">OK — תפריט הרצה &nbsp; ◀ אחורה ▶ קדימה &nbsp; ⏯ עצירה</span>';
+        '<span class="ts-keys">OK — פס זמן &nbsp; ◀ ▶ הזזה על הפס &nbsp; OK OK — עצירה</span>';
     }
     upd(); tsTimer = setInterval(upd, 1000);
   }
@@ -1776,7 +1846,7 @@
     if (mode === 'player') {
       if (zsOpen()) { zsOK(); return; }
       if (plOpen()) { plOK(); return; }
-      if (cuOpen()) { cuDo(CU_ACTS[cuFocus]); if (cuOpen()) cuArm(); return; }
+      if (cuOpen()) { cuOK(); return; }
       if (current && (current.vod || canCatchup(current) || chProgs(current).length)) cuShow(); else showOSD();
       return;
     }
@@ -1827,7 +1897,7 @@
       return;
     }
     if ((k === K.BLUE || k === 76 /* L */) && mode === 'player') { if (ts) goLive(); return; }
-    if ((k === K.REW || k === K.FF) && mode === 'player') { tsJump(k === K.REW ? -30 : 30); return; }
+    if ((k === K.REW || k === K.FF) && mode === 'player') { if (!cuOpen()) cuShow('bar'); cuZone = 'bar'; scrubStep(k === K.REW ? -1 : 1); return; }
 
     if (vodAsk) { e.preventDefault(); if ([K.LEFT, K.RIGHT, K.UP, K.DOWN].indexOf(k) >= 0) { vodAsk.f = 1 - vodAsk.f; askPaint(); } return; }
     if (mode === 'vod') { e.preventDefault(); if ([K.LEFT, K.RIGHT, K.UP, K.DOWN, K.CH_UP, K.CH_DOWN].indexOf(k) >= 0) vodKey(k); return; }
@@ -1854,7 +1924,7 @@
       if (plOpen()) { plKey(k); return; }
       if (cuOpen() && cuKey(k)) return;
       var surf = current && !current.vod && !isRadio();
-      if ((k === K.LEFT || k === K.RIGHT) && current && (ts || current.vod)) { queueJump(k === K.LEFT ? -30 : 30); return; }   // watching back in time: ◀ back, ▶ forward
+      if ((k === K.LEFT || k === K.RIGHT) && current && (ts || current.vod)) { cuShow('bar'); scrubStep(k === K.LEFT ? -1 : 1); return; }   // watching back in time: ◀ ▶ move on the time bar
       if (surf && (k === K.LEFT || k === K.RIGHT)) { zsShow(0); return; }                     // ◀ ▶ = the guide strip for this channel
       if (surf && (k === K.UP || k === K.DOWN)) { zsShow(k === K.UP ? 1 : -1); return; }     // ▲▼ = look at other channels, no switching
       if (k === K.UP || k === K.CH_UP) zap(1);          // CH+ = higher channel number, switches at once
@@ -2136,7 +2206,7 @@
   });
   $('cubar').addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('[data-a]'); if (!b) return;
-    e.stopPropagation(); cuFocus = CU_ACTS.indexOf(b.getAttribute('data-a')); cuPaint(); cuDo(CU_ACTS[cuFocus]); if (cuOpen()) cuArm();
+    e.stopPropagation(); cuFocus = CU_ACTS.indexOf(b.getAttribute('data-a')); cuZone = 'btns'; cuDo(CU_ACTS[cuFocus]); if (cuOpen()) cuArm();
   });
   $('plist').addEventListener('click', function (e) {
     e.stopPropagation();

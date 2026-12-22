@@ -41,14 +41,16 @@ async def main():
     t=await bar(); res['start over banner']=t; res['start over ~40 min back']=39<=mins(t)<=41; res['start over plays']=await playing()
     t0=await pg.evaluate("document.getElementById('video').currentTime"); await pg.wait_for_timeout(2000)
     res['time moves']=(await pg.evaluate("document.getElementById('video').currentTime"))>t0+1
-    # ◀ 30 s back twice = one more minute
-    await pg.keyboard.press('ArrowLeft'); await pg.wait_for_timeout(600); await pg.keyboard.press('ArrowLeft'); await pg.wait_for_timeout(2500)   # ◀ = back
-    t=await bar(); res['rewind 2×30 s']=t; res['rewind ~41 min back']=40<=mins(t)<=42
+    # ◀ on the time bar: 10 s a press (held: faster); 6 presses = one more minute
+    for _ in range(6): await pg.keyboard.press('ArrowLeft'); await pg.wait_for_timeout(500)   # ◀ = back
+    await pg.wait_for_timeout(2500)
+    t=await bar(); res['rewind 6×10 s']=t; res['rewind ~41 min back']=40<=mins(t)<=42
     # blue: back to live
     await pg.keyboard.press('l'); await pg.wait_for_timeout(3000)
     res['live again']=(await bar())=='' and not await pg.evaluate("document.body.classList.contains('ts')") and await playing()
     # guide: the programme that ended 40 min ago, from its start (100 min back)
-    await pg.keyboard.press('Escape'); await pg.wait_for_timeout(600)
+    await pg.keyboard.press('Escape'); await pg.wait_for_timeout(300)   # closes the time bar
+    await pg.keyboard.press('Escape'); await pg.wait_for_timeout(600)   # leaves the player
     for _ in range(6): await pg.keyboard.press('ArrowUp'); await pg.wait_for_timeout(60)
     for _ in range(8):
       if await pg.evaluate("()=>document.querySelector('.top-btn.focus')?.dataset.action")=='guide': break
