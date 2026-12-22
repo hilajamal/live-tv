@@ -560,7 +560,7 @@ html.touch .pl-desc{font-size:14px;min-height:60px}
 .vod-search span{font-size:24px}
 #vod-q{flex:1;background:none;border:0;outline:0;color:#fff;font:inherit;font-size:24px}
 #vod-q::placeholder{color:rgba(255,255,255,.5)}
-.vod-foot{position:absolute;left:60px;bottom:18px;font-size:19px;opacity:.6}
+.vod-foot{position:absolute;left:0;right:0;bottom:0;padding:34px 60px 14px;font-size:19px;color:rgba(255,255,255,.6);background:linear-gradient(transparent,#0d0609 55%);z-index:2;pointer-events:none}
 .vc .vi img{width:100%;height:100%;object-fit:cover;display:block}
 #vod-rows{flex:1;overflow:hidden}
 .vr{margin-bottom:22px}
@@ -822,14 +822,14 @@ html.tizen #stage.playing #stage-pic,html.tizen #stage.playing #stage-frame{disp
 .vod-set small{font-size:20px}
 #vod.jf .vod-set{display:flex}
 .vod-set.f{border-color:#e8b07a}
-.vc.tall{width:140px}
-.vc.tall .vi{height:210px}
+.vc.tall{width:220px}
+.vc.tall .vi{height:330px}
 .vc .vi{position:relative}
 .vpct{position:absolute;left:8px;right:8px;bottom:8px;height:5px;border-radius:3px;background:rgba(0,0,0,.55)}
 .vpct b,.ve-pct b{display:block;height:100%;border-radius:3px;background:var(--accent)}
 .ve-pct{display:inline-block;vertical-align:middle;width:120px;height:5px;margin-right:16px;border-radius:3px;background:rgba(255,255,255,.15)}
-html.touch .vc.tall{width:110px}
-html.touch .vc.tall .vi{height:165px}
+html.touch .vc.tall{width:140px}
+html.touch .vc.tall .vi{height:210px}
 #jfs{position:absolute;inset:0;z-index:30;background:rgba(8,2,5,.94);display:flex;align-items:center;justify-content:center}
 #jfs.hidden{display:none}
 .jfs-box{width:1240px;max-width:94vw;background:#1a0a12;border:1px solid rgba(255,255,255,.12);border-radius:26px;padding:34px 44px;display:flex;flex-direction:column;gap:18px}
@@ -862,5 +862,10 @@ html.touch .jfs-cols{grid-template-columns:1fr}
 html.touch .jfs-top h2{font-size:20px}
 html.touch #jfs input,html.touch .jfs-b{font-size:16px}
 html.touch .jfs-sub,html.touch .jfs-col p,html.touch .jfs-l{font-size:14px}
-.vc.tall .vt{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:17px;line-height:1.25;height:3.1em;padding:6px 8px}
+.vc.tall .vt{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:20px;line-height:1.25;height:3.1em;padding:6px 8px}
 #jfs.typing{align-items:flex-start;padding-top:24px}
+
+/* library open: it alone fills the screen */
+body.vod-open #app > .bg,body.vod-open #app > .topbar,body.vod-open #app > #rows-viewport,body.vod-open #app > #country-overlay,body.vod-open #app > #hero{visibility:hidden}
+body.vod-open #fring{visibility:hidden}
+body.vod-open #vod{inset:0;width:auto;left:0;right:0}

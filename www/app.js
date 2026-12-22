@@ -12,7 +12,10 @@
   var PREVIEW_DELAY = 300;   // ms of rest on a channel before its live preview starts (its picture is shown at once)
   var keyAt = 0;             // last key press: heavy background work waits until the remote rests
   function idleFor(ms) { return Date.now() - keyAt >= ms; }
-  var STALL_TIMEOUT = 8000;  // ms without playback before trying the next source
+  var STALL_TIMEOUT = 8000;
+  // a Jellyfin film: the first pieces come only once the server has converted them (slow on a big 4K file)
+  var JF_HLS = { manifestLoadingTimeOut: 40000, manifestLoadingMaxRetry: 3, levelLoadingTimeOut: 40000, levelLoadingMaxRetry: 4,
+    fragLoadingTimeOut: 60000, fragLoadingMaxRetry: 6, fragLoadingRetryDelay: 1500, maxBufferLength: 60, liveSyncDurationCount: 3 };  // ms without playback before trying the next source
 
   var CAT_HE = {
     general: 'כללי', news: 'חדשות', entertainment: 'בידור', kids: 'ילדים', music: 'מוזיקה',
@@ -1020,13 +1023,17 @@
       return;
     }
     clearTimeout(stallT);
-    stallT = setTimeout(failSource, ch.radio ? 3000 : STALL_TIMEOUT);
+    // a film from a Jellyfin server: the server first has to prepare (convert) it, which can take a good while —
+    // wait for it instead of giving up after a few seconds like on a live channel
+    stallT = setTimeout(failSource, ch.radio ? 3000 : ch.jfId ? 90000 : STALL_TIMEOUT);
+    if (ch.jfId) status('השרת מכין את הסרט…');
     if (isM3U8(orig) && hlsOK) {
       // Samsung's media pipeline doesn't take a new stream on a live player: start a fresh one per channel there
-      if (hls && isTizen) killHls();
+      if (hls && (isTizen || ch.jfId || hls.jfMode)) killHls();
       if (!hls) {
-        hls = new Hls(HLS_CFG);
-        hls.on(Hls.Events.ERROR, function (_, d) { if (d.fatal) failSource(); });
+        hls = new Hls(ch.jfId ? Object.assign({}, HLS_CFG, JF_HLS) : HLS_CFG);
+        hls.jfMode = !!ch.jfId;
+        hls.on(Hls.Events.ERROR, function (_, d) { if (d.fatal) { lastErr = d.details + (d.response && d.response.code ? ' ' + d.response.code : ''); dlog('hls ' + lastErr); failSource(); } });
         hls.on(Hls.Events.LEVEL_SWITCHED, function () { setTimeout(applyQuality, 0); });
         hls.on(Hls.Events.MANIFEST_PARSED, function (_, d) {
           // start straight on the best picture: switching up a second later makes the picture freeze briefly
@@ -1080,10 +1087,10 @@
       refreshCards(); return;
     }
     status('השידור לא זמין כרגע');
-    if (mode === 'player') toast('הערוץ "' + current.name + '" לא זמין כרגע');
+    if (mode === 'player') toast(current.jfId ? 'הסרט לא נפתח (' + (lastErr || 'שגיאה') + ')' : 'הערוץ "' + current.name + '" לא זמין כרגע');
     refreshCards();
   }
-  var retryN = {}, retryT = null;
+  var retryN = {}, retryT = null, lastErr = '';
   video.addEventListener('playing', onStarted);
   video.addEventListener('playing', function () { if (current) delete retryN[current.key]; });
   function onStarted() {
@@ -2718,7 +2725,7 @@
     $('vod-title').textContent = src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' · ' + jf.sn : '') : '🎭 ספריית כאן';
     $('vod-q').placeholder = src === 'jf' ? 'חיפוש: סרט, סדרה, פרק…' : 'חיפוש: אמן, הצגה, תוכנית…';
     $('vod-foot').textContent = src === 'jf' ? 'מהשרת שלך · OK צפייה · ▲ חיפוש והגדרות · חזור יציאה' : 'מהארכיון והספרייה החינמיים של כאן · OK צפייה · ▲ חיפוש · חזור יציאה';
-    $('vod').classList.remove('hidden'); $('vod-eps').classList.add('hidden');
+    vodShow(true); $('vod-eps').classList.add('hidden');
     if (src === 'jf') { jfOpen(); return; }
     if (vodBase.length) { renderVod(); return; }
     $('vod-rows').innerHTML = '<div class="ve-msg">טוען את הספרייה של כאן…</div>';
@@ -2734,7 +2741,7 @@
   }
   function closeVod() {
     if (vodSrc === 'kan' && !vodComplete()) { vodGen++; vodBase = []; vodRows = []; }   // half-loaded: stop now, load again next time
-    mode = 'browse'; $('vod').classList.add('hidden'); $('vod-q').blur(); applyFocus(); }
+    mode = 'browse'; vodShow(false); $('vod-q').blur(); applyFocus(); }
   // search: every programme title and description in the library
   function vodSearch(q) {
     vodQ = q.trim();
@@ -2778,6 +2785,8 @@
   }
   var vodQT = null;
   $('vod-q').addEventListener('input', function () { clearTimeout(vodQT); var v = this.value; vodQT = setTimeout(function () { vodSearch(v); }, 250); });
+  // the library takes the whole screen: nothing of the channels screen (clock, strip, cards) peeks out at the side
+  function vodShow(on) { $('vod').classList.toggle('hidden', !on); document.body.classList.toggle('vod-open', !!on); }
   function renderVod() {
     var q = $('vod-q'); q.parentNode.classList.toggle('f', vodR < 0 && vodTop === 0 && !isTouch);
     $('vod-set').classList.toggle('f', vodR < 0 && vodTop === 1 && !isTouch);
@@ -2926,7 +2935,7 @@
   document.addEventListener('visibilitychange', function () { if (document.hidden) saveVodPos(); });
   window.addEventListener('pagehide', saveVodPos);
   function startEpisode(ch, at) {
-    $('vod').classList.add('hidden');
+    vodShow(false);
     vodFrom = { level: vodLevel };
     play(ch, [ch], false);
     if (at) seekWhenReady(ch, at);
@@ -2965,7 +2974,7 @@
     stopPlayback(); $('tsbar').innerHTML = ''; clearInterval(tsTimer); document.body.classList.remove('cu', 'ts');
     document.body.classList.remove('player'); $('osd').classList.remove('show');
     leaveFullscreen();
-    mode = 'vod'; $('vod').classList.remove('hidden');
+    mode = 'vod'; vodShow(true);
     if (vodLevel === 1) { $('vod-eps').classList.remove('hidden'); renderEps(); } else renderVod();
   }
   video.addEventListener('ended', function () { if (current && current.vod) { var m = vodPos(); delete m[current.key]; save('tv.vodpos', m); } if (current && current.vod && mode === 'player') { toast('הסתיים'); exitVodPlayer(); } });
@@ -3043,30 +3052,83 @@
     ]).then(function (r) {
       if (gen !== vodGen) return;
       var rowsOut = [];
-      var resume = (r[0].Items || []).map(jfItem); if (resume.length) rowsOut.push({ k: 'resume', title: '⏯ להמשיך לצפות', items: resume });
-      var next = (r[1].Items || []).map(jfItem); if (next.length) rowsOut.push({ k: 'next', title: '⏭ הפרק הבא', items: next });
+      var resume = (r[0].Items || []).map(jfItem); if (resume.length) rowsOut.push({ k: 'resume', o: 0, title: '⏯ להמשיך לצפות', items: resume });
+      var next = (r[1].Items || []).map(jfItem); if (next.length) rowsOut.push({ k: 'next', o: 1, title: '⏭ הפרק הבא', items: next });
       var views = (r[2].Items || []).filter(function (v) { return ['music', 'books', 'photos', 'playlists'].indexOf(v.CollectionType) < 0; });
       vodBase = rowsOut.slice(); vodRows = vodBase; renderVod();
-      return Promise.all(views.map(function (v) {
-        var type = v.CollectionType === 'tvshows' ? '&IncludeItemTypes=Series' : v.CollectionType === 'movies' ? '&IncludeItemTypes=Movie' : '';
-        var q = type ? '&Recursive=true' + type : '';
-        return Promise.all([
-          jfReq('GET', u + '/Items?ParentId=' + v.Id + q + '&SortBy=DateCreated,SortName&SortOrder=Descending&Limit=40' + JF_FIELDS),
-          jfReq('GET', u + '/Items?ParentId=' + v.Id + q + '&SortBy=SortName&Limit=400' + JF_FIELDS)
-        ]).then(function (x) {
-          if (gen !== vodGen) return;
-          var latest = (x[0].Items || []).map(jfItem), allI = (x[1].Items || []).map(jfItem);
-          if (latest.length && allI.length > 12) vodBase.push({ k: 'new-' + v.Id, title: '✨ חדש ב' + v.Name, items: latest });
-          if (allI.length) vodBase.push({ k: 'all-' + v.Id, title: (v.CollectionType === 'tvshows' ? '📺 ' : v.CollectionType === 'movies' ? '🎬 ' : '📁 ') + v.Name, items: allI });
-          if (!vodQ) vodRows = vodBase;
-          if (mode === 'vod' && vodLevel === 0) renderVod();
+      // the whole library is read once (movies + series with their genres, year, country, rating, length),
+      // then cut into themed rows here on the TV — no "new in Collections"-style rows
+      var main = views.filter(function (v) { return v.CollectionType === 'movies' || v.CollectionType === 'tvshows'; });
+      var other = views.filter(function (v) { return main.indexOf(v) < 0 && v.CollectionType !== 'boxsets' && !/collection/i.test(v.Name || ''); });
+      var F = '&Fields=Overview,PrimaryImageAspectRatio,Genres,ProductionLocations,OriginalTitle,OfficialRating,CommunityRating,DateCreated,PremiereDate&EnableImageTypes=Primary,Thumb&ImageTypeLimit=1&EnableUserData=true';
+      var lib = { Movie: [], Series: [] };
+      return Promise.all(main.map(function (v) {
+        var t = v.CollectionType === 'tvshows' ? 'Series' : 'Movie';
+        return jfReq('GET', u + '/Items?ParentId=' + v.Id + '&Recursive=true&IncludeItemTypes=' + t + '&SortBy=DateCreated,SortName&SortOrder=Descending&Limit=3000' + F)
+          .then(function (r) { lib[t] = lib[t].concat(r.Items || []); }).catch(function () {});
+      }).concat(other.map(function (v) {
+        return jfReq('GET', u + '/Items?ParentId=' + v.Id + '&SortBy=SortName&Limit=400' + JF_FIELDS).then(function (r) {
+          var l = (r.Items || []).map(jfItem); if (l.length) other.rows = (other.rows || []).concat([{ k: 'o-' + v.Id, title: '📁 ' + jfLib(v), items: l }]);
         }).catch(function () {});
-      })).then(function () {
-        if (gen === vodGen && !vodBase.length) $('vod-rows').innerHTML = '<div class="ve-msg">הספרייה בשרת ריקה.</div>';
+      }))).then(function () {
+        if (gen !== vodGen) return;
+        vodBase = vodBase.concat(jfThemes(lib.Movie, lib.Series), other.rows || []);
+        if (!vodQ) vodRows = vodBase;
+        if (mode === 'vod' && vodLevel === 0) renderVod();
+        if (!vodBase.length) $('vod-rows').innerHTML = '<div class="ve-msg">הספרייה בשרת ריקה.</div>';
       });
     }).catch(function (e) { if (gen === vodGen) jfFail(e); });
   }
   // a series: its episodes (by season); a folder or collection: what's inside
+  var JF_LIB = { shows: 'סדרות', 'tv shows': 'סדרות', series: 'סדרות', tv: 'סדרות', movies: 'סרטים', films: 'סרטים', collections: 'אוספים', 'home videos': 'סרטונים ביתיים', 'kids': 'ילדים', anime: 'אנימה', documentaries: 'דוקומנטריים' };
+  function jfLib(v) { var n = (v.Name || '').trim(); return JF_LIB[n.toLowerCase()] || n; }
+  var JF_GENRE = { action: '💥 אקשן', adventure: '🧭 הרפתקאות', 'action & adventure': '💥 אקשן והרפתקאות', animation: '🎨 אנימציה', comedy: '😂 קומדיה', crime: '🕵️ פשע',
+    documentary: '🎥 דוקומנטרי', drama: '🎭 דרמה', family: '👨‍👩‍👧 משפחה', kids: '🧸 ילדים', children: '🧸 ילדים', fantasy: '🐉 פנטזיה', history: '🏛️ היסטוריה', horror: '👻 אימה',
+    music: '🎵 מוזיקה', musical: '🎵 מחזמר', mystery: '🔍 מסתורין', romance: '❤️ רומנטיקה', 'science fiction': '🚀 מדע בדיוני', 'sci-fi': '🚀 מדע בדיוני', 'sci-fi & fantasy': '🚀 מדע בדיוני ופנטזיה',
+    thriller: '🔪 מתח', suspense: '🔪 מתח', war: '⚔️ מלחמה', 'war & politics': '⚔️ מלחמה ופוליטיקה', western: '🤠 מערבון', 'tv movie': '📺 סרט טלוויזיה', reality: '📸 ריאליטי',
+    'talk show': '🎙️ תוכניות אירוח', talk: '🎙️ תוכניות אירוח', news: '📰 חדשות', soap: '🧼 אופרת סבון', sport: '⚽ ספורט', sports: '⚽ ספורט', biography: '👤 ביוגרפיה', anime: '🍥 אנימה',
+    'game show': '🎲 שעשועונים', 'mini-series': '🎬 מיני-סדרה', short: '⏱️ קצרים', 'stand-up': '🎤 סטנדאפ', 'stand up': '🎤 סטנדאפ', food: '🍳 אוכל', travel: '✈️ טיולים', nature: '🌿 טבע', crime_drama: '🕵️ דרמת פשע' };
+  function jfGenre(n) { return JF_GENRE[(n || '').trim().toLowerCase()] || ('🏷️ ' + n); }
+  // themed rows, built from what the library has (a row only when it has enough in it)
+  function jfThemes(mv, sr) {
+    var yr = new Date().getFullYear(), rows = [], used = {};
+    var heb = function (x) { return /[\u0590-\u05FF]/.test((x.Name || '') + (x.OriginalTitle || '')); };
+    var loc = function (x, re) { return (x.ProductionLocations || []).some(function (c) { return re.test(c); }); };
+    var il = function (x) { return loc(x, /israel/i) || heb(x); };
+    var en = function (x) { return !il(x) && (loc(x, /united states|usa|united kingdom|^uk$|great britain|england|canada|australia|ireland|new zealand/i) || !(x.ProductionLocations || []).length); };
+    var g = function (x, re) { return (x.Genres || []).some(function (n) { return re.test(n); }); };
+    var kid = function (x) { return g(x, /^(animation|family|kids|children)$/i) || /^(G|TV-Y|TV-Y7|TV-G|PG)$/i.test(x.OfficialRating || '') && g(x, /animation|family/i); };
+    var rate = function (a, b) { return (b.CommunityRating || 0) - (a.CommunityRating || 0); };
+    var shuffle = function (l) { l = l.slice(); for (var i = l.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = l[i]; l[i] = l[j]; l[j] = t; } return l; };
+    var row = function (k, title, list, sort, min) {
+      list = list.slice(); if (sort) list.sort(sort);
+      if (list.length < (min || 6)) return;
+      rows.push({ k: k, title: title, items: list.slice(0, 60).map(jfItem) });
+    };
+    var all = mv.concat(sr), seen = function (x) { return x.UserData && (x.UserData.Played || x.UserData.PlayedPercentage > 0); };
+    row('mv', '🎬 סרטים', mv, null, 1);
+    row('sr', '📺 סדרות', sr, null, 1);
+    row('il-mv', '🇮🇱 סרטים ישראליים', mv.filter(il));
+    row('il-sr', '🇮🇱 סדרות ישראליות', sr.filter(il));
+    row('kids', '🧸 לילדים ולכל המשפחה', all.filter(kid), rate);
+    row('top', '⭐ הכי מדורגים', all.filter(function (x) { return (x.CommunityRating || 0) >= 7.5; }), rate);
+    row('fresh', '🍿 סרטים חדשים מהשנים האחרונות', mv.filter(function (x) { return x.ProductionYear >= yr - 2; }), function (a, b) { return (b.PremiereDate || '').localeCompare(a.PremiereDate || ''); });
+    row('en-mv', '🇺🇸 הוליווד — סרטים באנגלית', mv.filter(en), rate);
+    row('en-sr', '🇬🇧 סדרות באנגלית', sr.filter(en), rate);
+    row('world', '🌍 קולנוע מסביב לעולם', mv.filter(function (x) { return !il(x) && !en(x); }), rate);
+    row('nost', '📼 נוסטלגיה — שנות ה-80 וה-90', all.filter(function (x) { return x.ProductionYear >= 1980 && x.ProductionYear < 2000; }), rate);
+    row('classic', '🎞️ קלאסיקות', all.filter(function (x) { return x.ProductionYear && x.ProductionYear < 1980; }), rate);
+    row('short', '⏱️ לערב קצר — עד שעה וחצי', mv.filter(function (x) { return x.RunTimeTicks && x.RunTimeTicks / 6e8 <= 95; }), rate);
+    row('unseen', '👀 עוד לא ראית', shuffle(all.filter(function (x) { return !seen(x); })), null);
+    // genres: the biggest ones first, in Hebrew
+    var cnt = {};
+    all.forEach(function (x) { (x.Genres || []).forEach(function (n) { cnt[n] = (cnt[n] || 0) + 1; }); });
+    Object.keys(cnt).filter(function (n) { return !/^(animation|family|kids|children)$/i.test(n); })
+      .sort(function (a, b) { return cnt[b] - cnt[a]; }).slice(0, 12)
+      .forEach(function (n) { row('g-' + n, jfGenre(n), all.filter(function (x) { return (x.Genres || []).indexOf(n) >= 0; }), rate); });
+    row('surprise', '🎲 הפתעה', shuffle(all), null);
+    return rows;
+  }
   function jfChildren(it) {
     var u = '/Users/' + jf.u;
     var p = it.jf.type === 'Series' ? jfReq('GET', '/Shows/' + it.jf.id + '/Episodes?UserId=' + jf.u + JF_FIELDS)
@@ -3108,14 +3170,45 @@
       '&VideoCodec=' + (hevc ? 'hevc,h264' : 'h264') + '&AudioCodec=' + aud + '&MaxStreamingBitrate=120000000&TranscodingMaxAudioChannels=' + (c.ac3 || c.eac3 ? 6 : 2) +
       '&SegmentContainer=' + (hevc ? 'mp4' : 'ts') + '&MinSegments=1&BreakOnNonKeyFrames=true&EnableAutoStreamCopy=true&AllowVideoStreamCopy=true&AllowAudioStreamCopy=true';
   }
+  // the server itself says how to play this file on this TV (its own address for the stream, right for its version);
+  // if it can't be asked, the standard address is used
+  function jfStream(id, sess, direct) {
+    var c = jfCaps(), hevc = direct && c.hevc, aud = 'aac,mp3' + (c.ac3 ? ',ac3' : '') + (c.eac3 ? ',eac3' : '');
+    var prof = { Name: 'Hila TV', MaxStreamingBitrate: 120000000, MaxStaticBitrate: 120000000, MusicStreamingTranscodingBitrate: 384000,
+      DirectPlayProfiles: [], ContainerProfiles: [], CodecProfiles: [], ResponseProfiles: [],
+      TranscodingProfiles: [{ Container: hevc ? 'mp4' : 'ts', Type: 'Video', VideoCodec: hevc ? 'hevc,h264' : 'h264', AudioCodec: aud, Context: 'Streaming', Protocol: 'hls',
+        MaxAudioChannels: (c.ac3 || c.eac3) ? '6' : '2', MinSegments: '1', BreakOnNonKeyFrames: true }],
+      SubtitleProfiles: [{ Format: 'vtt', Method: 'External' }, { Format: 'srt', Method: 'External' }, { Format: 'ass', Method: 'Encode' }, { Format: 'pgssub', Method: 'Encode' }] };
+    return jfReq('POST', '/Items/' + id + '/PlaybackInfo?UserId=' + jf.u + '&IsPlayback=true&AutoOpenLiveStream=true&MaxStreamingBitrate=120000000&EnableDirectPlay=false&EnableDirectStream=false&EnableTranscoding=true&AllowVideoStreamCopy=true&AllowAudioStreamCopy=true',
+      { DeviceProfile: prof, UserId: jf.u, MaxStreamingBitrate: 120000000, PlaySessionId: sess }).then(function (r) {
+        var ms = r && r.MediaSources && r.MediaSources[0];
+        if (r && r.ErrorCode) throw { code: r.ErrorCode };
+        if (!ms || !ms.TranscodingUrl) throw { code: 'NoUrl' };
+        var u = ms.TranscodingUrl; if (u.charAt(0) === '/') u = jf.s + u;
+        if (u.indexOf('api_key=') < 0 && u.indexOf('ApiKey=') < 0) u += (u.indexOf('?') < 0 ? '?' : '&') + 'ApiKey=' + jf.t + '&api_key=' + jf.t;
+        return { url: u, sess: r.PlaySessionId || sess };
+      }).catch(function (e) {
+        dlog('jf PlaybackInfo: ' + (e && (e.code || e.status)));
+        if (e && e.code && e.code !== 'NoUrl') throw e;                       // the server refused (e.g. not allowed to play): say so
+        return { url: jfUrl(id, sess, direct), sess: sess };
+      });
+  }
   function jfPlay(it, title) {
+    if (vodBusy) return;
     var id = it.jf.id, sess = Math.random().toString(36).slice(2), direct = jfCaps().hevc;
     var name = it.jf.series ? it.jf.series + ' · ' + title : title;
-    var ch = { key: 'jf:' + id, jfId: id, jfSess: sess, jfDirect: direct, name: name, logo: it.img, cats: [], sources: [jfUrl(id, sess, direct)], quality: '', flags: [], num: '', vod: true, prog: vodProg ? vodProg.t : 'VOD' };
-    var saved = vodPos()[ch.key];
-    if (!saved && it.jf.pos > 20) saved = { t: Math.floor(it.jf.pos), d: 0 };          // stopped elsewhere (another Jellyfin app)
-    if (saved) askResume(ch, saved); else startEpisode(ch, 0);
-    jfReq('POST', '/Sessions/Playing', { ItemId: id, PlaySessionId: sess, PositionTicks: 0, CanSeek: true, PlayMethod: direct ? 'DirectStream' : 'Transcode' }).catch(function () {});
+    vodBusy = true; toast('טוען…');
+    jfStream(id, sess, direct).then(function (st) {
+      vodBusy = false;
+      var ch = { key: 'jf:' + jf.u + ':' + id, jfId: id, jfSess: st.sess, jfDirect: direct, name: name, logo: it.img, cats: [], sources: [st.url], quality: '', flags: [], num: '', vod: true, prog: vodProg ? vodProg.t : 'VOD' };
+      var saved = vodPos()[ch.key];
+      if (!saved && it.jf.pos > 20) saved = { t: Math.floor(it.jf.pos), d: 0 };          // stopped elsewhere (another Jellyfin app)
+      if (saved) askResume(ch, saved); else startEpisode(ch, 0);
+      jfReq('POST', '/Sessions/Playing', { ItemId: id, PlaySessionId: st.sess, PositionTicks: 0, CanSeek: true, PlayMethod: 'Transcode' }).catch(function () {});
+    }).catch(function (e) {
+      vodBusy = false;
+      toast(e && e.code === 'NotAllowed' ? 'למשתמש הזה אין הרשאה לנגן בשרת' : 'השרת לא הצליח להכין את הסרט (' + (e && (e.code || e.status)) + ')');
+    });
   }
   function framesShown() {
     try { if (video.getVideoPlaybackQuality) return video.getVideoPlaybackQuality().totalVideoFrames; } catch (e) {}
@@ -3127,17 +3220,25 @@
     dlog('jf convert: ' + why);
     if (remember) { var m = load('tv.jf.caps', {}) || {}; m.nohevc = true; save('tv.jf.caps', m); }
     var at = video.currentTime || 0;
-    var ch2 = Object.assign({}, ch, { jfDirect: false, sources: [jfUrl(ch.jfId, ch.jfSess, false)] });
     toast(remember ? 'הטלוויזיה לא מציגה את הקובץ המקורי — עובר להמרה בשרת' : 'עובר להמרה בשרת');
-    play(ch2, [ch2], false); if (at > 2) seekWhenReady(ch2, at);
+    ch.jfDirect = false;
+    jfStream(ch.jfId, ch.jfSess, false).then(function (st) {
+      if (current !== ch) return;
+      var ch2 = Object.assign({}, ch, { jfDirect: false, sources: [st.url] });
+      play(ch2, [ch2], false); if (at > 2) seekWhenReady(ch2, at);
+    }).catch(function () { toast('השרת לא הצליח להמיר את הסרט'); });
     return true;
   }
   function jfOriginal() {
     var ch = current; if (!ch || !ch.jfId || ch.jfDirect) return;
     var m = load('tv.jf.caps', {}) || {}; delete m.nohevc; save('tv.jf.caps', m);
     if (!jfCaps().hevc) { toast('הטלוויזיה הזו לא מנגנת את הקובץ המקורי'); return; }
-    var at = video.currentTime || 0, ch2 = Object.assign({}, ch, { jfDirect: true, sources: [jfUrl(ch.jfId, ch.jfSess, true)] });
-    toast('מנגן את הקובץ המקורי'); play(ch2, [ch2], false); if (at > 2) seekWhenReady(ch2, at);
+    var at = video.currentTime || 0; toast('מנגן את הקובץ המקורי');
+    jfStream(ch.jfId, ch.jfSess, true).then(function (st) {
+      if (current !== ch) return;
+      var ch2 = Object.assign({}, ch, { jfDirect: true, sources: [st.url] });
+      play(ch2, [ch2], false); if (at > 2) seekWhenReady(ch2, at);
+    }).catch(function () {});
   }
   setInterval(function () {                                   // sound but no picture → convert
     var ch = current; if (!ch || !ch.jfDirect || mode !== 'player' || video.paused) return;

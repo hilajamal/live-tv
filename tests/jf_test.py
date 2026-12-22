@@ -51,16 +51,32 @@ async def main():
             if await ev("document.getElementById('jfs').classList.contains('hidden')"): break
         res['approved on the phone: signed in, library opens'] = await vis('#vod') and await ev("document.getElementById('vod').classList.contains('jf')")
         await pg.wait_for_timeout(2500)
-        rows = await ev("[...document.querySelectorAll('#vod-rows .vr h3')].map(h=>h.textContent)")
+        rows = []
+        for _ in range(30):
+            for h in await ev("[...document.querySelectorAll('#vod-rows .vr h3')].map(h=>h.textContent)"):
+                if h not in rows: rows.append(h)
+            await key('ArrowDown'); await pg.wait_for_timeout(60)
+        for _ in range(32): await key('ArrowUp'); await pg.wait_for_timeout(40)
+        await key('ArrowDown'); await pg.wait_for_timeout(300)
+        await pg.screenshot(path='jf_rows_top.png')
         res['rows: carry on, next episode, films, series (no music)'] = rows; 
         allrows = await ev("(()=>{return document.getElementById('vod-rows').innerText})()")
         res['rows ok'] = any('להמשיך' in r for r in rows) and any('הפרק הבא' in r for r in rows) and 'מוזיקה' not in allrows
+        res['genre rows in Hebrew (action yes, tiny comedy no)'] = any('אקשן' in r for r in rows) and not any('קומדיה' in r for r in rows)
+        res['themed rows: Israeli films, nostalgia, top rated, not seen yet'] = all(any(w in r for r in rows) for w in ('סרטים ישראליים', 'נוסטלגיה', 'הכי מדורגים', 'עוד לא ראית'))
+        res['no "new in Collections"-style rows'] = not any('חדש ב' in r or 'Collections' in r for r in rows)
+        res['library fills the whole screen (channels screen hidden)'] = await ev("getComputedStyle(document.getElementById('rows-viewport')).visibility==='hidden' && getComputedStyle(document.getElementById('hero')).visibility==='hidden' && document.getElementById('vod').getBoundingClientRect().width >= innerWidth-2")
+        res['bigger posters (%dpx)' % (await ev("document.querySelector('#vod-rows .vc.tall')?.offsetWidth || 0"))] = await ev("(document.querySelector('#vod-rows .vc.tall')?.offsetWidth || 0) >= 200")
         res['kept only on this device'] = json.loads(await ev("localStorage.getItem('tv.jf')"))['t'] == 'TOK1'
         await pg.screenshot(path='jf_library.png')
         # a film stopped in the middle: asks to carry on
         await key('Enter'); await pg.wait_for_timeout(1200)
         res['film stopped in the middle: asks carry on / from start'] = await ev("!document.getElementById('vod-ask').classList.contains('hidden')")
-        await key('Enter'); await pg.wait_for_timeout(4000)
+        await key('Enter')
+        for _ in range(40):
+            await pg.wait_for_timeout(500)
+            if await ev("document.getElementById('video').currentTime > 50"): break
+        await pg.wait_for_timeout(1500)
         t = await ev("document.getElementById('video').currentTime")
         res['carries on from 1:00 (%.0f s)' % t] = 55 < t < 75 and await ev("!document.getElementById('video').paused && document.body.classList.contains('player')")
         res['plays the best picture (1080p level)'] = await ev("document.getElementById('video').videoHeight") > 0
@@ -74,7 +90,7 @@ async def main():
         res['back: library again'] = await vis('#vod') and await ev("!document.body.classList.contains('player')")
         # a series: its episodes, focus on the first not watched
         await key('ArrowDown'); await pg.wait_for_timeout(150)
-        for _ in range(6):
+        for _ in range(20):
             rr = await ev("document.querySelector('#vod-rows .vc.f')?.closest('.vr')?.querySelector('h3')?.textContent || ''")
             if 'סדרות' in rr and 'חדש' not in rr: break
             await key('ArrowDown'); await pg.wait_for_timeout(150)

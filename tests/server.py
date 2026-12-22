@@ -32,6 +32,9 @@ class H(http.server.SimpleHTTPRequestHandler):
             if self.path.split('?')[0].endswith('playlist.m3u8'):
                 body='#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2000000,RESOLUTION=1280x720\nindex.m3u8\n'
             else:
+                # a real server converts first: the first answer for a film comes only after a while
+                k='slow-'+p.split('/')[2]
+                if not H.QC.get(k): H.QC[k]=1; import time as _t; _t.sleep(9)
                 L=['#EXTM3U','#EXT-X-VERSION:7','#EXT-X-TARGETDURATION:2','#EXT-X-PLAYLIST-TYPE:VOD','#EXT-X-MEDIA-SEQUENCE:0','#EXT-X-MAP:URI="/ch1/init.mp4"']
                 for sq in range(60):
                     if sq%15==0 and sq: L.append('#EXT-X-DISCONTINUITY')
@@ -82,6 +85,9 @@ class H(http.server.SimpleHTTPRequestHandler):
                 if 'hevc' in q.get('VideoCodec',[''])[0]: H.QC['hevc']=H.QC.get('hevc',0)+1; return out({},404)   # this TV "can" play HEVC, but it fails
                 b=('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=8000000,RESOLUTION=1920x1080\nmain.m3u8?api_key=TOK1\n').encode()
             else:
+                # a real server converts first: the first answer for a film comes only after a while
+                k='slow-'+p.split('/')[2]
+                if not H.QC.get(k): H.QC[k]=1; import time as _t; _t.sleep(9)
                 L=['#EXTM3U','#EXT-X-VERSION:7','#EXT-X-TARGETDURATION:2','#EXT-X-PLAYLIST-TYPE:VOD','#EXT-X-MEDIA-SEQUENCE:0','#EXT-X-MAP:URI="/ch1/init.mp4"']
                 for sq in range(90):
                     if sq%15==0 and sq: L.append('#EXT-X-DISCONTINUITY')
@@ -89,17 +95,24 @@ class H(http.server.SimpleHTTPRequestHandler):
                 b=('\n'.join(L)+'\n#EXT-X-ENDLIST\n').encode()
             self.send_response(200); self.send_header('Content-Type','application/vnd.apple.mpegurl'); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b); return
         if p.startswith('/Sessions/'): self.send_response(204); self.end_headers(); return
+        if p.startswith('/Items/') and p.endswith('/PlaybackInfo'):
+            if tok!='TOK1': return out({},401)
+            iid=p.split('/')[2]; vc=((body.get('DeviceProfile') or {}).get('TranscodingProfiles') or [{}])[0].get('VideoCodec','h264')
+            return out({'PlaySessionId':'ps1','MediaSources':[{'Id':iid,'TranscodingUrl':'/Videos/%s/master.m3u8?MediaSourceId=%s&VideoCodec=%s&api_key=TOK1'%(iid,iid,vc.replace(',','%2C'))}]})
         if tok!='TOK1': return out({},401)
-        def mov(i): return {'Id':'M%d'%i,'Name':'סרט מספר %d'%i,'Type':'Movie','ProductionYear':2000+i,'Overview':'תקציר של סרט %d'%i,'ImageTags':{'Primary':'t'},'MediaType':'Video','IsFolder':False,'UserData':{'PlayedPercentage':40 if i==3 else 0,'PlaybackPositionTicks':600000000 if i==3 else 0}}
+        def mov(i): return {'Id':'M%d'%i,'Name':'סרט מספר %d'%i,'Type':'Movie','ProductionYear':1985+i if i<=7 else 2000+i,'Genres':['Action'] if i<=8 else ['Comedy'] if i<=11 else ['Drama'],'ProductionLocations':['Israel'] if 12<=i<=19 else ['United States of America'],'CommunityRating':5+i*0.2,'RunTimeTicks':6e10,'Overview':'תקציר של סרט %d'%i,'ImageTags':{'Primary':'t'},'MediaType':'Video','IsFolder':False,'UserData':{'PlayedPercentage':40 if i==3 else 0,'PlaybackPositionTicks':600000000 if i==3 else 0}}
         def ser(i): return {'Id':'S%d'%i,'Name':'סדרה %d'%i,'Type':'Series','ProductionYear':2010+i,'Overview':'סדרה','ImageTags':{'Primary':'t'},'IsFolder':True,'UserData':{}}
         def ep(i): return {'Id':'E%d'%i,'Name':'שם הפרק %d'%i,'Type':'Episode','SeriesName':'סדרה 1','ParentIndexNumber':1,'IndexNumber':i,'ImageTags':{'Primary':'t'},'MediaType':'Video','IsFolder':False,'UserData':{'Played':i<=2}}
         if p=='/Users/U1/Views': return out({'Items':[{'Id':'vm','Name':'סרטים','CollectionType':'movies'},{'Id':'vt','Name':'סדרות','CollectionType':'tvshows'},{'Id':'vmu','Name':'מוזיקה','CollectionType':'music'}]})
         if p=='/Users/U1/Items/Resume': return out({'Items':[mov(3)]})
         if p=='/Shows/NextUp': return out({'Items':[ep(3)]})
         if p=='/Shows/S1/Episodes': return out({'Items':[ep(i) for i in range(1,9)]})
+        if p=='/Genres':
+            return out({'Items':[{'Id':'g1','Name':'Action'},{'Id':'g2','Name':'Comedy'}] if q.get('ParentId',[''])[0]=='vm' else []})
         if p=='/Users/U1/Items':
             if 'searchTerm' in q: return out({'Items':[mov(i) for i in (7,17) if q['searchTerm'][0] in 'סרט 7 17']})
             pid=q.get('ParentId',[''])[0]
+            if 'GenreIds' in q: return out({'Items':[mov(i) for i in range(1,9 if q['GenreIds'][0]=='g1' else 4)]})
             if pid=='vm': return out({'Items':[mov(i) for i in range(1,21)]})
             if pid=='vt': return out({'Items':[ser(i) for i in range(1,4)]})
             return out({'Items':[]})
