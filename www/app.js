@@ -1987,9 +1987,40 @@
         return;
       }
       if (isIOS) return;                                       // iPhone: iOS itself decides (floating window keeps going)
+      awayAt = Date.now();
       video.pause();
-    } else if (current) { var p = video.play(); if (p && p.catch) p.catch(function () {}); }
+    } else if (current) { if (!freshAfterAway()) { var p = video.play(); if (p && p.catch) p.catch(function () {}); } }
   });
+  // ---------- coming back after a while: a live channel continues from NOW, never from where it was left ----------
+  // (live streams keep up to 12 hours behind them, so a paused picture would otherwise go on from hours ago)
+  var awayAt = 0;
+  function isLiveNow() { return !!(current && !current.vod && !ts && !pausedAt); }   // catch-up, or a pause of yours: continue where you were
+  function behindLive() {
+    try {
+      if (hls && hls.latency != null && isFinite(hls.latency) && hls.latency > 0) return hls.latency;
+      var s = video.seekable; if (s && s.length) return s.end(s.length - 1) - video.currentTime;
+    } catch (e) {}
+    return 0;
+  }
+  var restartedAt = 0;
+  function restartLive(why) {
+    if (!isLiveNow()) return false;
+    if (Date.now() - restartedAt < 5000) return true;               // already done for this return
+    restartedAt = Date.now();
+    dlog('live again: ' + why);
+    var ch = current, list = mode === 'browse' ? (rows[focus.r] && rows[focus.r].items) || currentList || all : currentList || all;
+    killHls(); current = null; video.classList.remove('on', 'switching');   // never show the old picture, even dimmed
+    play(ch, list, mode === 'browse');
+    return true;
+  }
+  function freshAfterAway() {
+    var away = awayAt ? Date.now() - awayAt : 0; awayAt = 0; lastSeen = Date.now();
+    if (away > 15000 && restartLive('away ' + Math.round(away / 1000) + 's')) return true;
+    setTimeout(function () { if (!document.hidden && behindLive() > 90) restartLive('behind'); }, 4000);
+    return false;
+  }
+  // and in any case: a live channel that drifted far behind the broadcast jumps back to it
+  setInterval(function () { if (!document.hidden && !video.paused && isLiveNow() && behindLive() > 120) restartLive('drifted'); }, 15000);
   // ---------- event log for testing on a phone (tap the version label 5 times to see it) ----------
   var dbg = load('tv.dbg', []) || [];
   function dlog(m) {
@@ -3001,7 +3032,8 @@
   window.tvCheckUpdate = function () { lastCheck = 0; checkUpdate(); };
   window.tvUpdateReady = function () { return updateReady; };
   window.tvApplyUpdate = function () { if (mode === 'browse') applyUpdate(); };
-  window.tvResume = function () { if (handedOff && window.tvBgReturn) window.tvBgReturn(); resumedAt = Date.now(); cameBack = true; if (updateReady) applyUpdate(); else { lastCheck = 0; checkUpdate(); } };
+  window.tvResume = function () { if (handedOff && window.tvBgReturn) window.tvBgReturn(); else if (current && !document.hidden) { if (!awayAt) awayAt = lastSeen; freshAfterAway(); } resumedAt = Date.now(); cameBack = true; if (updateReady) applyUpdate(); else { lastCheck = 0; checkUpdate(); } };
+  var lastSeen = Date.now(); setInterval(function () { lastSeen = Date.now(); }, 2000);   // a frozen page (Android TV in the background) stops this clock
   setTimeout(checkUpdate, 300);          // right away: an update found in the first seconds is switched to at once (see resumedAt)
   setInterval(function () { if (!document.hidden) { lastCheck = 0; checkUpdate(); } }, 5000);   // tiny file (≈60 bytes): a few ms of network every 5 s, nothing on screen
   setInterval(function () { if (updateReady && mode === 'browse' && Date.now() - lastInput > 10000) applyUpdate(); }, 2000);

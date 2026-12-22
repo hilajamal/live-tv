@@ -17,6 +17,8 @@ build 1000
 run "All: self-update while watching"                    "boot 2: UPDATED-2000 2000 \| player resumed: True \| update moment: v1" python3 update2.py
 run "All: news at the end of the main row, no foreign news" "ROWS_NEWS PASS" python3 rows_news_test.py
 run "TV + Samsung: fast main screen — instant picture, focus frame, no lag when holding" "BROWSE_FAST PASS" python3 browse_fast_test.py tv
+run "TV: back after hours → live from now, not from where it was left" "AWAY PASS" python3 away_test.py tv
+run "Samsung: back after hours → live from now"           "AWAY PASS" python3 away_test.py tizen
 run "Samsung: fast main screen"                          "BROWSE_FAST PASS" python3 browse_fast_test.py tizen
 run "All: surf channels without switching (▲▼ ◀▶ OK)"     "ZS PASS" python3 zs_test.py
 run "All: many versions meanwhile -> one switch to newest" "UPDATE4 final=V-3000 reloads=1" python3 update4.py
