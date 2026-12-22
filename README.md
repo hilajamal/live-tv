@@ -8,6 +8,7 @@
 | סמסונג (Tizen) | Apps2Samsung במחשב → Install a file | [LiveTV.wgt](https://github.com/hilajamal/live-tv/releases/latest/download/LiveTV.wgt) |
 | LG (webOS) | Developer Mode בטלוויזיה + webOS Dev Manager במחשב | [LiveTV.ipk](https://github.com/hilajamal/live-tv/releases/latest/download/LiveTV.ipk) |
 | Android TV, טלפון וטאבלט | הורדה והתקנה (צריך לאפשר "מקורות לא ידועים") | [LiveTV.apk](https://github.com/hilajamal/live-tv/releases/latest/download/LiveTV.apk) |
+| VOD (Jellyfin) | כפתור VOD למעלה → כתובת השרת → קוד מהטלפון / QR או שם משתמש וסיסמה (נשמר רק במכשיר) | — |
 | אייפון, אייפד ומחשב | ב-Safari: https://hilajamal.github.io/live-tv/ → שיתוף → "הוסף למסך הבית" | — |
 
 הגרסה הנוכחית כתובה בקובץ `VERSION` ומוצגת באפליקציה ליד השעון.

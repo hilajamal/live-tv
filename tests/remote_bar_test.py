@@ -28,7 +28,7 @@ async def main():
     await pg.route('**/*',route)
     await pg.goto('http://127.0.0.1:8099/app/index.html'); await pg.wait_for_timeout(2500)
     ok=True; res={}
-    bar=lambda: pg.evaluate("document.getElementById('tsbar').innerText.replace(/\\n/g,' ')")
+    bar=lambda: pg.evaluate("[...document.getElementById('tsbar').children].map(e=>e.textContent).join(' ')")
     playing=lambda: pg.evaluate("(()=>{const v=document.getElementById('video');return !v.paused&&v.readyState>2})()")
     def mins(t):
         m=re.search(r'לפני (\d+):(\d+) שע',t)

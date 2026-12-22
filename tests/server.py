@@ -11,6 +11,10 @@ class H(http.server.SimpleHTTPRequestHandler):
         self.send_header('Access-Control-Allow-Origin','*'); self.send_header('Cache-Control','max-age=60' if self.path.endswith(('.m4s','.mp4')) else 'no-cache'); super().end_headers()
     def do_GET(self):
         if not self.path.startswith('/app/'): time.sleep(0.12)
+        if self.path.startswith('/flaky/'):     # a stream that is down for its first few requests, then fine
+            k=self.path.split('/')[2]; H.FL[k]=H.FL.get(k,0)+1
+            if H.FL[k]<=int(k.split('-')[-1]): self.send_response(404); self.end_headers(); return
+            self.path='/live/'+self.path.split('/',3)[3]; return self.do_GET()
         if '/live.livx/' in self.path:          # a live stream that keeps up to 12 hours (like the real Israeli streams)
             import urllib.parse as up, math
             q=up.parse_qs(up.urlparse(self.path).query); dvr=int(q.get('dvr',['0'])[0] or 0)
@@ -34,8 +38,61 @@ class H(http.server.SimpleHTTPRequestHandler):
                     L+=['#EXTINF:2.000000,','/ch1/index%d.m4s'%(sq%15)]
                 body='\n'.join(L)+'\n#EXT-X-ENDLIST\n'
             b=body.encode(); self.send_response(200); self.send_header('Content-Type','application/vnd.apple.mpegurl'); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b); return
+        if self.path.startswith('/jf/'): return self.jf('GET')
         if self.path.startswith('/redir/'):
             self.send_response(302); self.send_header('Location','/'+self.path[7:]); self.end_headers(); return
         super().do_GET()
+    def do_POST(self):
+        if self.path.startswith('/jf/'): return self.jf('POST')
+        self.send_response(404); self.end_headers()
+    def do_OPTIONS(self):
+        self.send_response(204); self.send_header('Access-Control-Allow-Methods','GET, POST, OPTIONS')
+        self.send_header('Access-Control-Allow-Headers','X-Emby-Authorization, X-Emby-Token, Content-Type'); self.end_headers()
+    # a small Jellyfin media server: two libraries (films, series), Quick Connect and user/password sign-in
+    QC={'polls':0}
+    FL={}
+    def jf(self, method):
+        import json, urllib.parse as up
+        u=up.urlparse(self.path); p=u.path[3:]; q=up.parse_qs(u.query)
+        n=int(self.headers.get('Content-Length') or 0); body=json.loads(self.rfile.read(n) or b'{}') if n else {}
+        tok=self.headers.get('X-Emby-Token') or q.get('api_key',[''])[0]
+        def out(o,code=200):
+            b=json.dumps(o,ensure_ascii=False).encode(); self.send_response(code); self.send_header('Content-Type','application/json'); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b)
+        AUTH={'AccessToken':'TOK1','User':{'Id':'U1','Name':'omri'}}
+        if p=='/System/Info/Public': return out({'Id':'srv1','ServerName':'השרת של עמרי'})
+        if p=='/QuickConnect/Initiate': H.QC['polls']=0; return out({'Code':'482913','Secret':'sec1'})
+        if p=='/QuickConnect/Connect': H.QC['polls']+=1; return out({'Authenticated':H.QC['polls']>=2})
+        if p=='/Users/AuthenticateWithQuickConnect': return out(AUTH)
+        if p=='/Users/AuthenticateByName': return out(AUTH) if body.get('Username')=='omri' and body.get('Pw')=='pw' else out({},401)
+        if p.startswith('/Items/') and '/Images/' in p:
+            b=open(os.path.join(HERE,'jf_img.png'),'rb').read(); self.send_response(200); self.send_header('Content-Type','image/png'); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b); return
+        if p.startswith('/Videos/'):
+            if p.endswith('master.m3u8'):
+                if q.get('api_key',[''])[0]!='TOK1': return out({},401)
+                if 'hevc' in q.get('VideoCodec',[''])[0]: H.QC['hevc']=H.QC.get('hevc',0)+1; return out({},404)   # this TV "can" play HEVC, but it fails
+                b=('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=8000000,RESOLUTION=1920x1080\nmain.m3u8?api_key=TOK1\n').encode()
+            else:
+                L=['#EXTM3U','#EXT-X-VERSION:7','#EXT-X-TARGETDURATION:2','#EXT-X-PLAYLIST-TYPE:VOD','#EXT-X-MEDIA-SEQUENCE:0','#EXT-X-MAP:URI="/ch1/init.mp4"']
+                for sq in range(90):
+                    if sq%15==0 and sq: L.append('#EXT-X-DISCONTINUITY')
+                    L+=['#EXTINF:2.000000,','/ch1/index%d.m4s'%(sq%15)]
+                b=('\n'.join(L)+'\n#EXT-X-ENDLIST\n').encode()
+            self.send_response(200); self.send_header('Content-Type','application/vnd.apple.mpegurl'); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b); return
+        if p.startswith('/Sessions/'): self.send_response(204); self.end_headers(); return
+        if tok!='TOK1': return out({},401)
+        def mov(i): return {'Id':'M%d'%i,'Name':'סרט מספר %d'%i,'Type':'Movie','ProductionYear':2000+i,'Overview':'תקציר של סרט %d'%i,'ImageTags':{'Primary':'t'},'MediaType':'Video','IsFolder':False,'UserData':{'PlayedPercentage':40 if i==3 else 0,'PlaybackPositionTicks':600000000 if i==3 else 0}}
+        def ser(i): return {'Id':'S%d'%i,'Name':'סדרה %d'%i,'Type':'Series','ProductionYear':2010+i,'Overview':'סדרה','ImageTags':{'Primary':'t'},'IsFolder':True,'UserData':{}}
+        def ep(i): return {'Id':'E%d'%i,'Name':'שם הפרק %d'%i,'Type':'Episode','SeriesName':'סדרה 1','ParentIndexNumber':1,'IndexNumber':i,'ImageTags':{'Primary':'t'},'MediaType':'Video','IsFolder':False,'UserData':{'Played':i<=2}}
+        if p=='/Users/U1/Views': return out({'Items':[{'Id':'vm','Name':'סרטים','CollectionType':'movies'},{'Id':'vt','Name':'סדרות','CollectionType':'tvshows'},{'Id':'vmu','Name':'מוזיקה','CollectionType':'music'}]})
+        if p=='/Users/U1/Items/Resume': return out({'Items':[mov(3)]})
+        if p=='/Shows/NextUp': return out({'Items':[ep(3)]})
+        if p=='/Shows/S1/Episodes': return out({'Items':[ep(i) for i in range(1,9)]})
+        if p=='/Users/U1/Items':
+            if 'searchTerm' in q: return out({'Items':[mov(i) for i in (7,17) if q['searchTerm'][0] in 'סרט 7 17']})
+            pid=q.get('ParentId',[''])[0]
+            if pid=='vm': return out({'Items':[mov(i) for i in range(1,21)]})
+            if pid=='vt': return out({'Items':[ser(i) for i in range(1,4)]})
+            return out({'Items':[]})
+        return out({},404)
     def log_message(self,*a): pass
 http.server.ThreadingHTTPServer(('127.0.0.1',8099),H).serve_forever()

@@ -3,13 +3,26 @@ on: [push, workflow_dispatch]
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        engine: [chromium, webkit]
+        # the TV tests are split over 6 machines that run at the same time (≈6–8 minutes instead of 35)
+        include:
+          - { engine: chromium, shard: 0, of: 6 }
+          - { engine: chromium, shard: 1, of: 6 }
+          - { engine: chromium, shard: 2, of: 6 }
+          - { engine: chromium, shard: 3, of: 6 }
+          - { engine: chromium, shard: 4, of: 6 }
+          - { engine: chromium, shard: 5, of: 6 }
+          - { engine: webkit, shard: 0, of: 1 }
+    name: ${{ matrix.engine }} ${{ matrix.shard }}/${{ matrix.of }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
+      - name: Cache browsers
+        uses: actions/cache@v4
+        with: { path: ~/.cache/ms-playwright, key: pw-${{ runner.os }}-${{ matrix.engine }}-v1 }
       - run: pip install playwright pillow && python -m playwright install --with-deps ${{ matrix.engine }}
-      - run: ENGINE=${{ matrix.engine }} bash tests/run_all.sh
+      - run: ENGINE=${{ matrix.engine }} SHARD=${{ matrix.shard }}/${{ matrix.of }} bash tests/run_all.sh

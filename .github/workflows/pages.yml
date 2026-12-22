@@ -1,6 +1,9 @@
 name: Publish web preview (GitHub Pages)
 on:
-  push:
+  # a new version reaches the TVs only after every test passed
+  workflow_run:
+    workflows: ["Tests (TV, Samsung, Android, iPhone)"]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
   schedule:
@@ -12,10 +15,12 @@ permissions:
 concurrency: { group: pages, cancel-in-progress: true }
 jobs:
   deploy:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     environment: { name: github-pages, url: '${{ steps.d.outputs.page_url }}' }
     steps:
       - uses: actions/checkout@v4
+        with: { ref: '${{ github.event.workflow_run.head_sha || github.sha }}' }
       - name: Build versioned app bundle
         run: python3 tools/build_bundle.py "$(git log -1 --format=%ct)"
       - name: TiviMate list matched to the free Israel guide
