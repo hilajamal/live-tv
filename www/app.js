@@ -2997,12 +2997,13 @@
     return new Promise(function (res, rej) {
       var x = new XMLHttpRequest();
       x.open(method, base + path, true); x.timeout = 20000;
+      x.setRequestHeader('Authorization', jfAuth(tok));                 // Jellyfin 10.9+ (the old header below is off by default from 10.11)
       x.setRequestHeader('X-Emby-Authorization', jfAuth(tok));
       if (tok) x.setRequestHeader('X-Emby-Token', tok);
       if (body) x.setRequestHeader('Content-Type', 'application/json');
       x.onload = function () {
         if (x.status >= 200 && x.status < 300) { var j = {}; try { j = x.responseText ? JSON.parse(x.responseText) : {}; } catch (e) {} res(j); }
-        else rej({ status: x.status });
+        else { dlog('jf ' + method + ' ' + path.split('?')[0] + ' → ' + x.status); rej({ status: x.status }); }
       };
       x.onerror = x.ontimeout = function () { rej({ status: 0 }); };
       x.send(body ? JSON.stringify(body) : null);
@@ -3103,7 +3104,7 @@
   }
   function jfUrl(id, sess, direct) {
     var c = jfCaps(), hevc = direct && c.hevc, aud = 'aac,mp3' + (c.ac3 ? ',ac3' : '') + (c.eac3 ? ',eac3' : '');
-    return jf.s + '/Videos/' + id + '/master.m3u8?MediaSourceId=' + id + '&DeviceId=' + jfDev + '&PlaySessionId=' + sess + '&api_key=' + jf.t +
+    return jf.s + '/Videos/' + id + '/master.m3u8?MediaSourceId=' + id + '&DeviceId=' + jfDev + '&PlaySessionId=' + sess + '&api_key=' + jf.t + '&ApiKey=' + jf.t +
       '&VideoCodec=' + (hevc ? 'hevc,h264' : 'h264') + '&AudioCodec=' + aud + '&MaxStreamingBitrate=120000000&TranscodingMaxAudioChannels=' + (c.ac3 || c.eac3 ? 6 : 2) +
       '&SegmentContainer=' + (hevc ? 'mp4' : 'ts') + '&MinSegments=1&BreakOnNonKeyFrames=true&EnableAutoStreamCopy=true&AllowVideoStreamCopy=true&AllowAudioStreamCopy=true';
   }
@@ -3238,7 +3239,7 @@
       jfsServer().then(function (sv) {
         jfsMsg('נכנס…');
         return jfReq('POST', '/Users/AuthenticateByName', { Username: user, Pw: pw }, sv.base, '').then(function (r) { jfsDone(sv.base, sv.name, r); })
-          .catch(function (e) { jfsMsg(e && e.status === 401 ? 'שם המשתמש או הסיסמה לא נכונים' : 'הכניסה לא הצליחה', true); });
+          .catch(function (e) { jfsMsg(e && e.status === 401 ? 'שם המשתמש או הסיסמה לא נכונים' : 'הכניסה לא הצליחה (השרת ענה ' + (e && e.status || 'בלי תשובה') + ')', true); });
       }).catch(function () {}).then(function () { jfs.busy = false; $('jfs-pass').value = ''; });
       return;
     }

@@ -47,7 +47,7 @@ class H(http.server.SimpleHTTPRequestHandler):
         self.send_response(404); self.end_headers()
     def do_OPTIONS(self):
         self.send_response(204); self.send_header('Access-Control-Allow-Methods','GET, POST, OPTIONS')
-        self.send_header('Access-Control-Allow-Headers','X-Emby-Authorization, X-Emby-Token, Content-Type'); self.end_headers()
+        self.send_header('Access-Control-Allow-Headers','Authorization, X-Emby-Authorization, X-Emby-Token, Content-Type'); self.end_headers()
     # a small Jellyfin media server: two libraries (films, series), Quick Connect and user/password sign-in
     QC={'polls':0}
     PNG=None
@@ -72,6 +72,7 @@ class H(http.server.SimpleHTTPRequestHandler):
         if p=='/QuickConnect/Initiate': H.QC['polls']=0; return out({'Code':'482913','Secret':'sec1'})
         if p=='/QuickConnect/Connect': H.QC['polls']+=1; return out({'Authenticated':H.QC['polls']>=2})
         if p=='/Users/AuthenticateWithQuickConnect': return out(AUTH)
+        if p.startswith('/Users/Authenticate') and not (self.headers.get('Authorization') or '').startswith('MediaBrowser'): return out({},400)
         if p=='/Users/AuthenticateByName': return out(AUTH) if body.get('Username')=='omri' and body.get('Pw')=='pw' else out({},401)
         if p.startswith('/Items/') and '/Images/' in p:
             b=H.poster(); self.send_response(200); self.send_header('Content-Type','image/png'); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b); return
