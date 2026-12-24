@@ -1,0 +1,44 @@
+# Android TV: full screen hands the channel to the TV's own player (hardware 4K) under a see-through page.
+# The TV player is faked here: it "shows its first picture" 300 ms after it's asked.  usage: python3 native_test.py
+import asyncio
+from playwright.async_api import async_playwright
+from common import launch
+FAKE = """window.__nat=[];window.AndroidApp={nAvail:()=>true,canBackground:()=>false,setPlaying:()=>{},
+ nPlay:(u)=>{__nat.push('play '+u);setTimeout(()=>window.tvNative&&tvNative('frame'),300)},nStop:()=>{__nat.push('stop')},nPause:()=>{}};"""
+async def main():
+    async with async_playwright() as p:
+        b = await launch(p); ctx = await b.new_context(viewport={'width': 1920, 'height': 1080})
+        await ctx.add_init_script(FAKE)
+        pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+        m3u = '#EXTM3U\n#EXTINF:-1 tvg-id="Keshet12.il" group-title="General",Keshet 12\nhttp://127.0.0.1:8099/n1/live.livx/playlist.m3u8\n'
+        async def route(r):
+            u = r.request.url
+            if 'iptv-org.github.io' in u and u.endswith('.m3u'): await r.fulfill(body=m3u, headers={'access-control-allow-origin': '*'})
+            elif 'iptv-org.github.io' in u: await r.fulfill(body='[]', headers={'access-control-allow-origin': '*'})
+            elif '127.0.0.1' in u: await r.continue_()
+            else: await r.abort()
+        await pg.route('**/*', route)
+        await pg.goto('http://127.0.0.1:8099/app/index.html'); await pg.wait_for_timeout(3000)
+        ev = pg.evaluate; res = {}
+        await pg.keyboard.press('Enter')
+        for _ in range(30):
+            await pg.wait_for_timeout(300)
+            if await ev("document.body.classList.contains('native')"): break
+        res['full screen → the TV player takes over'] = await ev("document.body.classList.contains('native') && __nat.some(x=>x.startsWith('play '))")
+        res['the page stopped its own player (no double download)'] = await ev("!document.getElementById('video').getAttribute('src') || document.getElementById('video').paused")
+        # everything between the viewer and the TV player at the middle of the screen must be see-through
+        res['see-through over the picture'] = await ev("""(()=>{let el=document.elementFromPoint(960,400);const bad=[];
+          for(let e=el;e;e=e.parentElement){const c=getComputedStyle(e);if(c.visibility!=='hidden'&&c.backgroundColor&&!/rgba\\(0, 0, 0, 0\\)|transparent/.test(c.backgroundColor)&&!/^(osd|cubar|toast)/.test(e.id))bad.push((e.id||e.className||e.tagName)+':'+c.backgroundColor)}
+          const h=getComputedStyle(document.documentElement).backgroundColor;if(!/rgba\\(0, 0, 0, 0\\)|transparent/.test(h))bad.push('html:'+h);
+          return bad.length?bad.join(','):true})()""")
+        await pg.screenshot(path='native.png')
+        # OK → time bar: back to the page's player
+        await pg.keyboard.press('Enter'); await pg.wait_for_timeout(1500)
+        res['time bar → page player again'] = await ev("!document.body.classList.contains('native') && __nat.includes('stop')")
+        await pg.keyboard.press('Escape'); await pg.wait_for_timeout(300); await pg.keyboard.press('Escape'); await pg.wait_for_timeout(800)
+        res['back to the list → TV player stopped'] = await ev("!document.body.classList.contains('native')")
+        res['errors'] = errs
+        for k, v in res.items(): print(k, ':', v)
+        print('NATIVE', 'PASS' if all(v is True for v in res.values() if not isinstance(v, list)) and not errs else 'FAIL')
+        await b.close()
+asyncio.run(main())

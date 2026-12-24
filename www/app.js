@@ -976,6 +976,44 @@
     deepT = setInterval(function () { if (mode === 'player' && current && !document.hidden) warmAround(currentList, current, true); }, 6000);
   }
 
+  // ---- Android TVs: full screen goes to the TV's own player (hardware 4K/HEVC, full quality) under the page ----
+  // the page's player finds a working stream first; once the TV's player shows its first picture the page stops its own
+  var nat = { on: false, pending: null, tried: {}, since: 0, ch: null };
+  function natAvail() { try { return !!(window.AndroidApp && AndroidApp.nAvail && AndroidApp.nAvail()); } catch (e) { return false; } }
+  var NAT_OK = natAvail();
+  function nativeOff(replay) {
+    if (!nat.on && !nat.pending) return;
+    var was = nat.on; nat.on = false; nat.pending = null; nat.ch = null;
+    try { AndroidApp.nStop(); } catch (e) {}
+    document.body.classList.remove('native'); document.documentElement.classList.remove('native');
+    if (replay && was && current && mode === 'player') { var ch = current; current = null; play(ch, currentList, false); }
+  }
+  window.tvNative = function (ev, v) {
+    if (ev === 'frame' && nat.pending && nat.pending === current && mode === 'player') {
+      nat.on = true; nat.ch = current; nat.pending = null;
+      clearTimeout(stallT); killHls(); stopActiveAudio();
+      video.removeAttribute('src'); try { video.load(); } catch (e) {}
+      document.body.classList.add('native'); document.documentElement.classList.add('native'); dlog('native on ' + current.name);
+    } else if (ev === 'size' && nat.on && v) {
+      var el = $('osd-res'); if (el) el.textContent = v >= 2000 ? '4K' : v + 'p';
+    } else if (ev === 'error' || ev === 'ended' || ev === 'stopped') {
+      if (current) nat.tried[current.key] = Date.now();
+      var was = nat.on; nat.pending = null;
+      if (was) { nat.on = false; document.body.classList.remove('native'); document.documentElement.classList.remove('native'); if (current && mode === 'player' && ev !== 'stopped') { var ch = current; current = null; play(ch, currentList, false); } }
+    }
+  };
+  if (NAT_OK) setInterval(function () {
+    if (nat.on && (mode !== 'player' || current !== nat.ch)) { nativeOff(false); return; }
+    if (nat.on || nat.pending) return;
+    var ch = current;
+    if (mode !== 'player' || !ch || ch.vod || ch.jfId || ch.radio || isRadio() || ts || !streamUrl || cuOpen()) { nat.since = 0; return; }
+    if (nat.tried[ch.key] && Date.now() - nat.tried[ch.key] < 10 * 60000) return;
+    if (video.readyState < 2 || video.paused) { nat.since = 0; return; }
+    if (!nat.since) { nat.since = Date.now(); return; }
+    if (Date.now() - nat.since < 1200) return;
+    nat.pending = ch; nat.since = 0;
+    try { AndroidApp.nPlay(streamUrl); } catch (e) { nat.pending = null; }
+  }, 400);
   function killHls() { if (hls) { try { hls.destroy(); } catch (e) {} hls = null; } }
   function stopPlayback() {
     clearTimeout(stallT);
@@ -1017,6 +1055,7 @@
     Object.keys(radioWarm).forEach(function (k) { if (!keep[k]) { dropAudio(radioWarm[k].a); delete radioWarm[k]; } });
   }
   function play(ch, list, preview) {
+    if (nat.on || nat.pending) nativeOff(false);
     stopActiveAudio();
     if (ts) { ts = null; killHls(); }
     pausedAt = 0;
@@ -1341,6 +1380,7 @@
   }
   function cuBtns() { return $('cubar').querySelectorAll('.cu-btns button'); }
   function cuShow(zone) {
+    if (nat.on) nativeOff(true);                                // time bar / going back in time: the page's player does it
     var bs = cuBtns();
     for (var i = 0; i < bs.length; i++) bs[i].classList.toggle('na', !cuAvail(CU_ACTS[i]));
     if (!cuOpen()) { cuZone = zone || 'bar'; cuFocus = firstBtn(); }
@@ -1905,6 +1945,7 @@
     if (coverWait) { closeCover(coverWait); return true; }
     if (vodAsk) { askClose(); return true; }
     if (lang) { lang = null; langPaint(); return true; }
+    if (apkAsk) { apkClose(false); return true; }
     if (jfNext && jfNext.show) { jfNextCancel(); return true; }
     if (mode === 'player') { if (zsOpen()) { zsHide(); return true; } if (plOpen()) { plHide(); return true; } if (cuOpen()) { cuHide(); return true; } if (current && current.vod) { exitVodPlayer(); return true; } exitPlayer(); return true; }
     if (mode === 'country') { closeCountries(); return true; }
@@ -1955,6 +1996,7 @@
     if (k === 461) k = K.BACK_ESC;                                   // LG webOS back key
     if (coverWait) { e.preventDefault(); if (!e.repeat) coverKey(k); return; }
     if (lang) { e.preventDefault(); if (!e.repeat || k !== K.ENTER) langKey(k); return; }
+    if (apkAsk) { e.preventDefault(); if (k === K.ENTER && !e.repeat) apkClose(true); else if (k === K.BACK_TIZEN || k === K.BACK_ESC || k === K.BACKSPACE) apkClose(false); return; }
     if (k === 33) k = K.CH_UP;                                       // CH+ / CH- arrive as PageUp / PageDown on LG remotes and keyboards
     if (k === 34) k = K.CH_DOWN;
     if (k === K.ENTER) {
@@ -4063,6 +4105,24 @@
   window.tvUpdateReady = function () { return updateReady; };
   window.tvApplyUpdate = function () { if (mode === 'browse') applyUpdate(); };
   window.tvResume = function () { if (handedOff && window.tvBgReturn) window.tvBgReturn(); else if (current && !document.hidden) { if (!awayAt) awayAt = lastSeen; freshAfterAway(); } resumedAt = Date.now(); cameBack = true; if (updateReady) applyUpdate(); else { lastCheck = 0; checkUpdate(); } };
+  // ---- Android: a newer native app (the TV's own player etc.) — offered once, installed with Android's own confirm ----
+  var apkAsk = null;
+  function apkCheck() {
+    try { if (!window.AndroidApp || !AndroidApp.installApk || mode !== 'browse') return; } catch (e) { return; }
+    var mine = AndroidApp.nativeVer ? AndroidApp.nativeVer() : 1, later = load('tv.apk.later', 0);
+    if (Date.now() - later < 864e5) return;
+    var x = new XMLHttpRequest(); x.open('GET', 'https://hilajamal.github.io/live-tv/apk.json?t=' + Date.now(), true); x.timeout = 8000;
+    x.onload = function () {
+      try { var v = JSON.parse(x.responseText).v; if (v > mine && mode === 'browse') { apkAsk = true; $('apkup').classList.remove('hidden'); } } catch (e) {}
+    };
+    x.send();
+  }
+  function apkClose(go) {
+    apkAsk = null; $('apkup').classList.add('hidden');
+    if (go) { toast('מוריד את העדכון…'); try { AndroidApp.installApk('https://hilajamal.github.io/live-tv/tv.apk'); } catch (e) {} }
+    else save('tv.apk.later', Date.now());
+  }
+  setTimeout(apkCheck, 20000); setInterval(apkCheck, 6 * 3600000);
   var lastSeen = Date.now(); setInterval(function () { lastSeen = Date.now(); }, 2000);   // a frozen page (Android TV in the background) stops this clock
   setTimeout(checkUpdate, 300);          // right away: an update found in the first seconds is switched to at once (see resumedAt)
   setInterval(function () { if (!document.hidden) { lastCheck = 0; checkUpdate(); } }, 5000);   // tiny file (≈60 bytes): a few ms of network every 5 s, nothing on screen

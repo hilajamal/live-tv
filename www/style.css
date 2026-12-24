@@ -1017,3 +1017,14 @@ html.touch #langpick{position:fixed;padding-bottom:20px}
 html.touch .lp-box{min-width:0;width:92vw;gap:16px;padding:16px}
 html.touch .lp-col{min-width:40vw}
 html.touch .lp-col b{font-size:16px;padding:8px 12px}
+
+/* the TV's own player shows through: the page is see-through behind the full-screen overlays */
+html.native,body.native,body.native #app,body.native #hero,body.native #stage{background:transparent!important}
+body.native #video,body.native #stage-pic,body.native #stage-frame,body.native #app > .bg,body.native #stage-logo{visibility:hidden!important}
+
+#apkup{position:absolute;inset:0;z-index:45;display:flex;align-items:center;justify-content:center;background:rgba(8,2,5,.8);direction:rtl}
+#apkup.hidden{display:none}
+.au-box{display:flex;flex-direction:column;gap:14px;text-align:center;padding:44px 70px;border-radius:28px;background:#1a0a12;border:1px solid rgba(255,255,255,.14)}
+.au-box b{font-size:40px}
+.au-box span{font-size:26px;color:rgba(255,255,255,.8)}
+.au-box em{font-style:normal;font-size:24px;color:var(--accent,#e8b07a);margin-top:10px;font-weight:700}

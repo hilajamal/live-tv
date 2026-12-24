@@ -19,6 +19,17 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.view.SurfaceView;
+import android.graphics.Bitmap;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.Player;
+import androidx.media3.common.VideoSize;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.DefaultRenderersFactory;
+import androidx.media3.exoplayer.hls.HlsMediaSource;
+import androidx.media3.datasource.DefaultHttpDataSource;
 
 /** Thin WebView shell around the shared www/ UI (assets/www). */
 public class MainActivity extends Activity {
@@ -39,6 +50,38 @@ public class MainActivity extends Activity {
     private String playingName = "", playingUrl = "";
     private long pipLeftAt;
 
+    // ---------- the TV's own player (hardware 4K/HEVC, full quality) under the transparent page ----------
+    private SurfaceView surface;
+    private ExoPlayer nplayer;
+    private String nUrl = "";
+    private void nPlayNow(String url) {
+        try {
+            if (nplayer == null) {
+                nplayer = new ExoPlayer.Builder(this, new DefaultRenderersFactory(this).setEnableDecoderFallback(true)).build();
+                nplayer.setVideoSurfaceView(surface);
+                nplayer.addListener(new Player.Listener() {
+                    @Override public void onRenderedFirstFrame() { js("window.tvNative && window.tvNative('frame')"); }
+                    @Override public void onPlayerError(PlaybackException e) { log("native error " + e.getErrorCodeName()); js("window.tvNative && window.tvNative('error')"); }
+                    @Override public void onVideoSizeChanged(VideoSize v) { js("window.tvNative && window.tvNative('size'," + v.height + ")"); }
+                    @Override public void onPlaybackStateChanged(int st) { if (st == Player.STATE_ENDED) js("window.tvNative && window.tvNative('ended')"); }
+                });
+            }
+            nUrl = url;
+            DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
+                    .setUserAgent(web.getSettings().getUserAgentString()).setConnectTimeoutMs(10000).setReadTimeoutMs(15000);
+            nplayer.setMediaSource(new HlsMediaSource.Factory(http).createMediaSource(MediaItem.fromUri(url)));
+            surface.setVisibility(View.VISIBLE);
+            nplayer.setPlayWhenReady(true);
+            nplayer.prepare();
+            log("native play " + url);
+        } catch (Exception e) { log("native start error " + e); js("window.tvNative && window.tvNative('error')"); }
+    }
+    private void nStopNow() {
+        nUrl = "";
+        if (nplayer != null) { try { nplayer.stop(); nplayer.clearMediaItems(); } catch (Exception ignored) {} }
+        if (surface != null) surface.setVisibility(View.GONE);
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -57,7 +100,8 @@ public class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         web = new BgWebView(this);
-        web.setBackgroundColor(Color.BLACK);
+        // transparent page over the TV's own player (black comes from the page itself while nothing plays natively)
+        web.setBackgroundColor(isTv ? Color.TRANSPARENT : Color.BLACK);
         web.setFocusable(true);
         web.setFocusableInTouchMode(true);
 
@@ -74,9 +118,20 @@ public class MainActivity extends Activity {
         s.setTextZoom(100);   // the phone's "large font" setting would push the card texts over each other
 
         web.addJavascriptInterface(new Bridge(), "AndroidApp");
-        web.setWebViewClient(new WebViewClient());
-        web.setWebChromeClient(new WebChromeClient());
-        setContentView(web);
+        web.setWebViewClient(new WebViewClient() {
+            @Override public void onPageStarted(WebView v, String url, Bitmap fav) { super.onPageStarted(v, url, fav); runOnUiThread(MainActivity.this::nStopNow); }
+        });
+        web.setWebChromeClient(new WebChromeClient() {
+            // no grey "play" circle while a channel loads
+            @Override public Bitmap getDefaultVideoPoster() { return Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888); }
+        });
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.BLACK);
+        surface = new SurfaceView(this);
+        surface.setVisibility(View.GONE);
+        root.addView(surface, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        root.addView(web, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        setContentView(root);
         hideSystemUi();
         web.loadUrl("file:///android_asset/www/index.html");
         if (crashFile.exists()) {
@@ -106,6 +161,16 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> { if (playing != on) log("playing=" + on); playing = on; playingName = name == null ? "" : name; if (url != null && !url.isEmpty()) playingUrl = url; updatePip(); syncService(); });
         }
         @JavascriptInterface public void enterPip() { runOnUiThread(MainActivity.this::goPip); }
+        /** TVs: the channel plays in the TV's own player under the page. */
+        @JavascriptInterface public boolean nAvail() { return isTv; }
+        @JavascriptInterface public void nPlay(final String url) { runOnUiThread(() -> nPlayNow(url)); }
+        @JavascriptInterface public void nStop() { runOnUiThread(MainActivity.this::nStopNow); }
+        @JavascriptInterface public void nPause(final boolean p) { runOnUiThread(() -> { if (nplayer != null) nplayer.setPlayWhenReady(!p); }); }
+        /** bumped by hand whenever this native part changes (android/NATIVE_VERSION): the page offers the update */
+        @JavascriptInterface public int nativeVer() { return 2; }
+        @JavascriptInterface public int apkVersion() { try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode; } catch (Exception e) { return 0; } }
+        /** a newer app: downloaded and handed to Android's installer (asks the viewer to confirm) */
+        @JavascriptInterface public void installApk(final String url) { new Thread(() -> Updater.install(MainActivity.this, url)).start(); }
         @JavascriptInterface
         public void setLandscape(final boolean on) {
             if (getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK)) return; // TVs are always landscape
@@ -190,6 +255,7 @@ public class MainActivity extends Activity {
 
     // screen off / app in the background while playing: the stream moves to the native player in the service (sound),
     // and back to the page when the app is on screen again
+    void logPublic(String m) { log(m); }
     private void log(String m) { try { js("window.tvLog && window.tvLog(" + org.json.JSONObject.quote("android: " + m) + ")"); } catch (Exception ignored) {} }
     @Override protected void onStop() {
         super.onStop();
@@ -214,6 +280,6 @@ public class MainActivity extends Activity {
     }
     @Override protected void onResume() { super.onResume(); resumed = true; hideSystemUi(); web.onResume(); js("window.tvResume && window.tvResume()"); }
     // on a phone that is playing, the page keeps running (floating window / sound); TVs pause as before
-    @Override protected void onPause() { resumed = false; log("onPause playing=" + playing); if (isTv) web.onPause(); super.onPause(); }
-    @Override protected void onDestroy() { stopService(new Intent(this, PlaybackService.class)); instance = null; if (web != null) web.destroy(); super.onDestroy(); }
+    @Override protected void onPause() { resumed = false; log("onPause playing=" + playing); if (isTv) { web.onPause(); if (nplayer != null && !nUrl.isEmpty()) { nStopNow(); js("window.tvNative && window.tvNative('stopped')"); } } super.onPause(); }
+    @Override protected void onDestroy() { stopService(new Intent(this, PlaybackService.class)); instance = null; if (nplayer != null) nplayer.release(); if (web != null) web.destroy(); super.onDestroy(); }
 }
