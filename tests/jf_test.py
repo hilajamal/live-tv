@@ -92,7 +92,19 @@ async def main():
         await pg.wait_for_timeout(1500)
         t = await ev("document.getElementById('video').currentTime")
         res['carries on from 1:00 (%.0f s)' % t] = 55 < t < 75 and await ev("!document.getElementById('video').paused && document.body.classList.contains('player')")
-        res['Hebrew dubbing picked by itself'] = await ev("fetch('http://127.0.0.1:8099/jf/__qc').then(r=>r.json()).then(j=>j.aud)") == '2'
+        qc = await ev("fetch('http://127.0.0.1:8099/jf/__qc').then(r=>r.json())")
+        res['not a kids film: original sound + Hebrew subtitles'] = qc.get('sub') == '3' and 'aud' not in qc
+        res['Hebrew subtitles shown on the film'] = await ev("(()=>{const t=[...document.getElementById('video').textTracks].find(x=>x.language==='he');return !!t && t.mode==='showing'})()")
+        await key('Enter'); await pg.wait_for_timeout(400); await key('ArrowDown'); await pg.wait_for_timeout(200)
+        for _ in range(6):
+            if await ev("document.querySelector('#cubar .cu-btns button.f')?.dataset.a === 'lang'"): break
+            await key('ArrowLeft'); await pg.wait_for_timeout(150)
+        await key('Enter'); await pg.wait_for_timeout(400)
+        res['sound & subtitles picker opens'] = await ev("!document.getElementById('langpick').classList.contains('hidden') && document.getElementById('langpick').innerText.includes('עברית')")
+        await pg.screenshot(path='jf_lang.png')
+        await key('ArrowDown'); await pg.wait_for_timeout(150); await key('Enter'); await pg.wait_for_timeout(2500)
+        qc = await ev("fetch('http://127.0.0.1:8099/jf/__qc').then(r=>r.json())")
+        res['picked Hebrew sound → server asked for it'] = qc.get('aud') == '2'
         res['spinner gone once the film plays'] = await ev("document.getElementById('jfload').classList.contains('hidden')")
         res['plays the best picture (1080p level)'] = await ev("document.getElementById('video').videoHeight") > 0
         # the time bar works here too

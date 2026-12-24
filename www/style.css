@@ -1002,3 +1002,18 @@ html.touch #jfnext img{width:130px;height:73px}
 .card.jfcard .name{z-index:1;background:linear-gradient(transparent,rgba(0,0,0,.85));padding-top:26px}
 .jc-bar{position:absolute;left:0;right:0;bottom:0;height:5px;background:rgba(0,0,0,.5);z-index:2}
 .jc-bar b{display:block;height:100%;background:var(--accent,#e8b07a)}
+
+/* sound & subtitles picker */
+#langpick{position:absolute;inset:0;z-index:30;display:flex;align-items:flex-end;justify-content:center;padding-bottom:110px;background:rgba(0,0,0,.35);direction:rtl}
+#langpick.hidden{display:none}
+.lp-box{display:flex;gap:40px;flex-wrap:wrap;padding:28px 40px;border-radius:24px;background:rgba(16,6,12,.95);border:1px solid rgba(255,255,255,.14);min-width:700px}
+.lp-col{display:flex;flex-direction:column;gap:8px;min-width:300px}
+.lp-col h4{margin:0 0 6px;font-size:24px;color:rgba(255,255,255,.7)}
+.lp-col b{padding:12px 20px;border-radius:14px;font-size:26px;font-weight:600;background:rgba(255,255,255,.06);border:3px solid transparent;cursor:pointer}
+.lp-col b.on{color:var(--accent,#e8b07a)}
+.lp-col b.f{border-color:#fff;background:var(--accent,#e8b07a);color:#fff}
+.lp-h{width:100%;font-size:18px;color:rgba(255,255,255,.5)}
+html.touch #langpick{position:fixed;padding-bottom:20px}
+html.touch .lp-box{min-width:0;width:92vw;gap:16px;padding:16px}
+html.touch .lp-col{min-width:40vw}
+html.touch .lp-col b{font-size:16px;padding:8px 12px}
