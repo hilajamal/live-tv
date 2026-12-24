@@ -551,7 +551,7 @@ html.touch .pl-head small{display:none}
 html.touch .pl-desc{font-size:14px;min-height:60px}
 
 /* concerts & plays (Kan archive VOD) */
-#vod{position:absolute;inset:0;z-index:20;background:#0d0609;padding:30px 60px 0;display:flex;flex-direction:column;overflow:hidden}
+#vod{position:absolute;top:0;right:0;bottom:0;left:0;z-index:20;background:#0d0609;padding:30px 60px 0;display:flex;flex-direction:column;overflow:hidden}
 #vod.hidden,#vod-eps.hidden{display:none}
 .vod-head{display:flex;align-items:center;justify-content:space-between;gap:40px;margin-bottom:18px}
 .vod-head h2{font-size:40px;margin:0}
@@ -570,7 +570,7 @@ html.touch .pl-desc{font-size:14px;min-height:60px}
 .vc .vi{width:100%;height:170px;background:#3a1626;overflow:hidden}
 .vc .vt{padding:8px 12px;font-size:20px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .vc.f{border-color:#e8b07a;transform:scale(1.05)}
-#vod-eps{position:absolute;inset:0;background:#0d0609;z-index:2;padding:40px 60px;display:flex;flex-direction:column}
+#vod-eps{position:absolute;top:0;right:0;bottom:0;left:0;background:#0d0609;z-index:2;padding:40px 60px;display:flex;flex-direction:column}
 .ve-top{display:flex;gap:28px;align-items:flex-start;margin-bottom:20px}
 #ve-img{width:360px;height:204px;object-fit:cover;border-radius:16px;flex:none;background:#3a1626}
 #ve-title{font-size:38px;margin:0 0 10px}
@@ -782,7 +782,7 @@ body.pip #stage{position:fixed!important;top:0!important;left:0!important;width:
 body.pip video{object-fit:contain}
 #tctrl .only-pip{display:none}
 html.pip-ok #tctrl .only-pip{display:inline-flex}
-#dbglog{position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.93);color:#9f9;font:11px/1.35 monospace;white-space:pre-wrap;direction:ltr;text-align:left;padding:10px;overflow:auto}
+#dbglog{position:fixed;top:0;right:0;bottom:0;left:0;z-index:99999;background:rgba(0,0,0,.93);color:#9f9;font:11px/1.35 monospace;white-space:pre-wrap;direction:ltr;text-align:left;padding:10px;overflow:auto}
 /* the "how much is left" bar in the surf strip: same as on the main screen (solid pink, filling from the right) */
 #zs .zs-bar{direction:rtl;height:6px;background:rgba(255,255,255,.18)}
 #zs .zs-bar i{background:var(--accent);margin-right:0;margin-left:auto}
@@ -830,7 +830,7 @@ html.tizen #stage.playing #stage-pic,html.tizen #stage.playing #stage-frame{disp
 .ve-pct{display:inline-block;vertical-align:middle;width:120px;height:5px;margin-right:16px;border-radius:3px;background:rgba(255,255,255,.15)}
 html.touch .vc.tall{width:140px}
 html.touch .vc.tall .vi{height:210px}
-#jfs{position:absolute;inset:0;z-index:30;background:rgba(8,2,5,.94);display:flex;align-items:center;justify-content:center}
+#jfs{position:absolute;top:0;right:0;bottom:0;left:0;z-index:30;background:rgba(8,2,5,.94);display:flex;align-items:center;justify-content:center}
 #jfs.hidden{display:none}
 .jfs-box{width:1240px;max-width:94vw;background:#1a0a12;border:1px solid rgba(255,255,255,.12);border-radius:26px;padding:34px 44px;display:flex;flex-direction:column;gap:18px}
 .jfs-top{display:flex;align-items:center;justify-content:space-between}
@@ -868,7 +868,7 @@ html.touch .jfs-sub,html.touch .jfs-col p,html.touch .jfs-l{font-size:14px}
 /* library open: it alone fills the screen */
 body.vod-open #app > .bg,body.vod-open #app > .topbar,body.vod-open #app > #rows-viewport,body.vod-open #app > #country-overlay,body.vod-open #app > #hero{visibility:hidden}
 body.vod-open #fring{visibility:hidden}
-body.vod-open #vod{inset:0;width:auto;left:0;right:0}
+body.vod-open #vod{top:0;right:0;bottom:0;left:0;width:auto;left:0;right:0}
 /* Jellyfin: wide cards like the channels screen, a good size for the TV */
 
 /* the programme in focus: name, details, summary (and a still from it) */
@@ -882,11 +882,11 @@ body.vod-open #vod{inset:0;width:auto;left:0;right:0}
 #vi-desc{font-size:21px;line-height:1.4;color:rgba(255,255,255,.82);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 
 /* a film on its way: spinner + what's happening + seconds + how to cancel */
-#jfload{position:absolute;inset:0;z-index:26;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 45%,rgba(40,14,28,.72),rgba(8,2,5,.9));pointer-events:none}
+#jfload{position:absolute;top:0;right:0;bottom:0;left:0;z-index:26;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 45%,rgba(40,14,28,.72),rgba(8,2,5,.9));pointer-events:none}
 #jfload.hidden{display:none}
 .jl-box{text-align:center;max-width:1100px}
 .jl-spin{width:120px;height:120px;margin:0 auto 34px;position:relative}
-.jl-spin i{position:absolute;inset:0;border-radius:50%;border:9px solid rgba(255,255,255,.12);border-top-color:var(--accent,#e8b07a);animation:jlSpin .9s linear infinite}
+.jl-spin i{position:absolute;top:0;right:0;bottom:0;left:0;border-radius:50%;border:9px solid rgba(255,255,255,.12);border-top-color:var(--accent,#e8b07a);animation:jlSpin .9s linear infinite}
 @keyframes jlSpin{to{transform:rotate(360deg)}}
 #jl-title{font-size:44px;font-weight:800;margin-bottom:14px}
 #jl-msg{font-size:30px;color:rgba(255,255,255,.9)}
@@ -998,13 +998,13 @@ html.touch #jfnext img{width:130px;height:73px}
 #vod.jf .vod-search{flex:0 0 300px}
 
 /* "carry on watching" cards on the channels screen: the picture fills the card */
-.card.jfcard img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.card.jfcard img{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%;object-fit:cover}
 .card.jfcard .name{z-index:1;background:linear-gradient(transparent,rgba(0,0,0,.85));padding-top:26px}
 .jc-bar{position:absolute;left:0;right:0;bottom:0;height:5px;background:rgba(0,0,0,.5);z-index:2}
 .jc-bar b{display:block;height:100%;background:var(--accent,#e8b07a)}
 
 /* sound & subtitles picker */
-#langpick{position:absolute;inset:0;z-index:30;display:flex;align-items:flex-end;justify-content:center;padding-bottom:110px;background:rgba(0,0,0,.35);direction:rtl}
+#langpick{position:absolute;top:0;right:0;bottom:0;left:0;z-index:30;display:flex;align-items:flex-end;justify-content:center;padding-bottom:110px;background:rgba(0,0,0,.35);direction:rtl}
 #langpick.hidden{display:none}
 .lp-box{display:flex;gap:40px;flex-wrap:wrap;padding:28px 40px;border-radius:24px;background:rgba(16,6,12,.95);border:1px solid rgba(255,255,255,.14);min-width:700px}
 .lp-col{display:flex;flex-direction:column;gap:8px;min-width:300px}
@@ -1022,9 +1022,34 @@ html.touch .lp-col b{font-size:16px;padding:8px 12px}
 html.native,body.native,body.native #app,body.native #hero,body.native #stage{background:transparent!important}
 body.native #video,body.native #stage-pic,body.native #stage-frame,body.native #app > .bg,body.native #stage-logo{visibility:hidden!important}
 
-#apkup{position:absolute;inset:0;z-index:45;display:flex;align-items:center;justify-content:center;background:rgba(8,2,5,.8);direction:rtl}
+#apkup{position:absolute;top:0;right:0;bottom:0;left:0;z-index:45;display:flex;align-items:center;justify-content:center;background:rgba(8,2,5,.8);direction:rtl}
 #apkup.hidden{display:none}
 .au-box{display:flex;flex-direction:column;gap:14px;text-align:center;padding:44px 70px;border-radius:28px;background:#1a0a12;border:1px solid rgba(255,255,255,.14)}
 .au-box b{font-size:40px}
 .au-box span{font-size:26px;color:rgba(255,255,255,.8)}
 .au-box em{font-style:normal;font-size:24px;color:var(--accent,#e8b07a);margin-top:10px;font-weight:700}
+
+/* older TV browsers (Samsung before 2022) ignore "gap" in flex boxes: spaces by margins instead (html.nogap set by the app) */
+html.nogap .vod-head > * + *{margin-right:40px}
+html.nogap .vod-search > * + *{margin-right:12px}
+html.nogap .vr-track > * + *{margin-right:18px}
+html.nogap .ve-top > * + *{margin-right:28px}
+html.nogap #vod-ask .va-btns > * + *{margin-right:22px}
+html.nogap #zs .zs-chs > * + *{margin-top:10px}
+html.nogap #zs .zs-c > * + *{margin-right:12px}
+html.nogap #zs .zs-progs > * + *{margin-right:22px}
+html.nogap #zs .zs-track > * + *{margin-right:22px}
+html.nogap .vod-set > * + *{margin-right:8px}
+html.nogap .jfs-box > * + *{margin-top:18px}
+html.nogap .jfs-l > * + *{margin-top:8px}
+html.nogap .jfs-col > * + *{margin-top:12px}
+html.nogap .jfs-qcbox > * + *{margin-right:22px}
+html.nogap .je-tabs > * + *{margin-right:14px}
+html.nogap .je-track > * + *{margin-right:24px}
+html.nogap #vod.jf .vod-head > * + *{margin-right:28px}
+html.nogap #vod-tabs > * + *{margin-right:10px}
+html.nogap #jfnext > * + *{margin-right:22px}
+html.nogap .jn-t > * + *{margin-top:6px}
+html.nogap .lp-box > * + *{margin-right:40px}
+html.nogap .lp-col > * + *{margin-top:8px}
+html.nogap .au-box > * + *{margin-top:14px}

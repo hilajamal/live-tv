@@ -83,7 +83,7 @@ class H(http.server.SimpleHTTPRequestHandler):
         if p.startswith('/Items/') and '/Images/' in p:
             b=H.poster(); self.send_response(200); self.send_header('Content-Type','image/png'); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b); return
         if p.startswith('/Videos/') and p.endswith('Stream.vtt'):
-            b='WEBVTT\n\n00:00:00.000 --> 01:00:00.000\nכתובית בעברית\n'.encode(); self.send_response(200); self.send_header('Content-Type','text/vtt'); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b); return
+            b='WEBVTT\n\n00:00:00.000 --> 01:00:00.000\nכתובית בעברית.\n'.encode(); self.send_response(200); self.send_header('Content-Type','text/vtt'); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b); return
         if p.startswith('/Videos/'):
             if p.endswith('master.m3u8'):
                 if q.get('api_key',[''])[0]!='TOK1': return out({},401)

@@ -16,6 +16,8 @@ run(){ name="$1"; must="$2"; shift 2
   if echo "$out" | grep -qE "FAIL|Traceback|errors: \[['\"]|Error:" || ! echo "$out" | grep -qE "$must"; then
     echo "✗ $name"; echo "$out" | tail -8; fail=1; else echo "✓ $name"; fi; }
 if [ "$ENGINE" = chromium ]; then
+[ -d node_modules/acorn ] || npm i -s --no-save acorn >/dev/null 2>&1
+run "Older Samsung/LG browsers: no CSS/JS they lack (inset, flex gap, ?.)"   "COMPAT PASS" node compat_test.js
 run "Samsung: play + switch channel"                     "zap: .* -> .* \| playing: True" python3 tizen.py
 run "LG webOS: remote keys (CH+/CH-, back), play"           "WEBOS PASS" python3 webos_test.py
 run "Phone + tablet: swipe zapping (full screen)"        "tablet after swipe OSD shows: .* next number: True" python3 mobile.py

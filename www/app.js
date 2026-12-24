@@ -981,6 +981,9 @@
   var nat = { on: false, pending: null, tried: {}, since: 0, ch: null };
   function natAvail() { try { return !!(window.AndroidApp && AndroidApp.nAvail && AndroidApp.nAvail()); } catch (e) { return false; } }
   var NAT_OK = natAvail();
+  // flex "gap" support (old Samsung/LG browsers don't have it): the CSS falls back to margins
+  (function () { try { var d = document.createElement('div'); d.style.cssText = 'display:flex;flex-direction:column;gap:1px;position:absolute;visibility:hidden';
+    d.innerHTML = '<i></i><i></i>'; document.body.appendChild(d); var ok = d.scrollHeight === 1; d.remove(); if (!ok) document.documentElement.classList.add('nogap'); } catch (e) {} })();
   function nativeOff(replay) {
     if (!nat.on && !nat.pending) return;
     var was = nat.on; nat.on = false; nat.pending = null; nat.ch = null;
@@ -3554,6 +3557,8 @@
     x.onload = function () {
       if (x.status !== 200 || !current || current.jfSub !== sub) return;
       var txt = x.responseText; if (!/^WEBVTT/.test(txt)) txt = 'WEBVTT\n\n' + txt.replace(/(\d\d:\d\d:\d\d),(\d\d\d)/g, '$1.$2');   // srt → vtt
+      // Hebrew lines: marked right-to-left, so a full stop or "?" sits at the end of the sentence, not at its start
+      txt = txt.split('\n').map(function (l) { return /[\u0590-\u05FF\u0600-\u06FF]/.test(l) && l.indexOf('-->') < 0 ? '\u202B' + l + '\u202C' : l; }).join('\n');
       var tr = document.createElement('track'); tr.className = 'jfsub'; tr.kind = 'subtitles'; tr.srclang = 'he'; tr.label = 'עברית'; tr._sub = sub;
       tr.src = URL.createObjectURL(new Blob([txt], { type: 'text/vtt' })); tr.default = true;
       video.appendChild(tr);
