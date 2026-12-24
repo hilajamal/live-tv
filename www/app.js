@@ -1063,8 +1063,14 @@
         hls.on(Hls.Events.ERROR, function (_, d) { if (d.fatal) { lastErr = d.details + (d.response && d.response.code ? ' ' + d.response.code : ''); dlog('hls ' + lastErr); failSource(); } });
         hls.on(Hls.Events.LEVEL_SWITCHED, function () { setTimeout(applyQuality, 0); });
         hls.on(Hls.Events.MANIFEST_PARSED, function (_, d) {
+          // a TV that showed no picture for an HEVC (4K) stream before: leave those versions out when others exist
+          if (noHevc() && hls.levels && hls.removeLevel) {
+            var bad = [], ok = 0;
+            hls.levels.forEach(function (l, i) { if (isHevc(l)) bad.push(i); else ok++; });
+            if (bad.length && ok) for (var b = bad.length - 1; b >= 0; b--) { try { hls.removeLevel(bad[b]); } catch (e) {} }
+          }
           // start straight on the best picture: switching up a second later makes the picture freeze briefly
-          var lv = d.levels || hls.levels || [];
+          var lv = hls.levels || d.levels || [];
           if (lv.length > 1) hls.startLevel = topLevel(lv);
           hls.startLoad(-1);
         });
@@ -3569,6 +3575,33 @@
       toast(e && e.code === 'NotAllowed' ? 'למשתמש הזה אין הרשאה לנגן בשרת' : 'השרת לא הצליח להכין את הסרט (' + (e && (e.code || e.status)) + ')');
     });
   }
+  // ---- sound but no picture on a live channel (a 4K/HEVC stream this TV's player can't draw) ----
+  function isHevc(l) { return /hvc1|hev1|hevc/i.test((l && (l.videoCodec || (l.attrs && l.attrs.CODECS))) || ''); }
+  function noHevc() { return !!load('tv.nohevc', false); }
+  var noPic = { ch: null, t0: 0, ct: 0, done: false };
+  setInterval(function () {
+    var ch = current;
+    if (!ch || ch.jfId || ch.radio || (mode !== 'player' && mode !== 'browse')) { noPic.ch = null; return; }
+    if (noPic.ch !== ch) { noPic = { ch: ch, t0: Date.now(), ct: video.currentTime, done: false, tried: {} }; return; }
+    if (noPic.done || video.paused || video.readyState < 3) return;
+    if (video.currentTime - noPic.ct < 4) return;
+    if (video.videoWidth > 0 && framesShown() !== 0) { noPic.done = true; return; }
+    noPic.done = true;
+    dlog('no picture on ' + ch.name);
+    var lv = hls && hls.levels || [], cur = hls ? hls.levels[hls.currentLevel] || hls.levels[hls.loadLevel] : null;
+    var alt = -1;
+    lv.forEach(function (l, i) { if (cur && l === cur) noPic.tried[i] = 1; });
+    lv.forEach(function (l, i) { if (alt < 0 && !noPic.tried[i] && !isHevc(l)) alt = i; });
+    if (alt < 0) lv.forEach(function (l, i) { if (!noPic.tried[i] && cur && l.height && l.height < cur.height && (alt < 0 || l.height > lv[alt].height)) alt = i; });
+    if (cur && isHevc(cur)) save('tv.nohevc', true);
+    if (alt >= 0) {
+      toast('הטלוויזיה לא מציגה את התמונה באיכות הזו — עובר לאיכות שהיא תומכת בה');
+      noPic.tried[alt] = 1; hls.currentLevel = alt; hls.autoLevelCapping = alt; noPic.done = false; noPic.ct = video.currentTime + 3;
+      return;
+    }
+    if (order.length > 1 && srcPos < order.length - 1) { toast('אין תמונה — מנסה מקור אחר של הערוץ'); failSource(); return; }
+    if (mode === 'player') toast('הטלוויזיה הזו לא מציגה את התמונה של "' + ch.name + '" (שידור 4K שהיא לא תומכת בו) — יש רק קול');
+  }, 1000);
   function framesShown() {
     try { if (video.getVideoPlaybackQuality) return video.getVideoPlaybackQuality().totalVideoFrames; } catch (e) {}
     return video.webkitDecodedFrameCount != null ? video.webkitDecodedFrameCount : -1;

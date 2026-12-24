@@ -27,6 +27,7 @@ run "TV: back after hours → live from now, not from where it was left" "AWAY P
 run "Samsung: back after hours → live from now"           "AWAY PASS" python3 away_test.py tizen
 run "TV: VOD = own Jellyfin server — sign in (code+QR / password), library, resume, time bar, series, search, 4K fallback" "JF PASS" python3 jf_test.py
 run "TV: a channel down for a moment comes back by itself"  "RETRY PASS" python3 retry_test.py
+run "TV: 4K channel with sound but no picture → a version the TV shows"   "NOPIC PASS" python3 nopic_test.py
 run "TV: after an update, back on the channel and playing"  "UPDATE_PLAY PASS" python3 update_play_test.py tv 2
 run "Samsung: after an update, back on the channel and playing" "UPDATE_PLAY PASS" python3 update_play_test.py tizen 2
 run "Samsung: fast main screen"                          "BROWSE_FAST PASS" python3 browse_fast_test.py tizen

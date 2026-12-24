@@ -18,9 +18,12 @@ class H(http.server.SimpleHTTPRequestHandler):
         if '/live.livx/' in self.path:          # a live stream that keeps up to 12 hours (like the real Israeli streams)
             import urllib.parse as up, math
             q=up.parse_qs(up.urlparse(self.path).query); dvr=int(q.get('dvr',['0'])[0] or 0)
-            if self.path.split('?')[0].endswith('playlist.m3u8'):
+            if '/fourk/' in self.path and self.path.split('?')[0].endswith('playlist.m3u8'):
+                body='#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=15000000,RESOLUTION=3840x2160\nindex.m3u8?l=0\n#EXT-X-STREAM-INF:BANDWIDTH=2000000,RESOLUTION=1280x720\nindex.m3u8?l=1\n'
+            elif self.path.split('?')[0].endswith('playlist.m3u8'):
                 body='#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2000000,RESOLUTION=1280x720\nindex.m3u8'+(('?dvr=%d'%dvr) if dvr else '')+'\n'
             else:
+                if 'l=' in self.path: H.QC['lv'+q.get('l',['?'])[0]]=1
                 n=int(time.time()//2); cnt=min(21600, max(6, dvr//2000)) if dvr else 6; first=n-cnt+1
                 L=['#EXTM3U','#EXT-X-VERSION:7','#EXT-X-TARGETDURATION:2','#EXT-X-MEDIA-SEQUENCE:%d'%first,'#EXT-X-DISCONTINUITY-SEQUENCE:%d'%(first//15),'#EXT-X-MAP:URI="/ch1/init.mp4"']
                 for sq in range(first,n+1):
