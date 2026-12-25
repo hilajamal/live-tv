@@ -1,7 +1,7 @@
 # LG webOS: a film from the Jellyfin server is handed straight to the TV's own media pipeline (the <video> plays the
 # HLS address itself, HEVC allowed); this test browser can't, so it must fall back to the page's player and play.
 # usage: python3 lg_film_test.py
-import asyncio
+import asyncio, re
 from playwright.async_api import async_playwright
 from common import launch
 from native_film_test import CREDS
@@ -27,9 +27,10 @@ async def main():
         if await ev("!document.getElementById('vod-ask').classList.contains('hidden')"): await key('Enter')
         for _ in range(60):
             await pg.wait_for_timeout(500)
-            if await ev("document.getElementById('video').currentTime > 1"): break
+            if await ev("(v=>v.currentTime>1&&v.videoWidth>0&&__src.some(u=>/VideoCodec=h264/.test(u)))(document.getElementById('video'))"): break
         srcs = await ev("__src")
-        res['film first handed to the TV\'s own pipeline (HLS address, HEVC allowed)'] = any('master.m3u8' in x and 'hevc' in x for x in srcs)
+        way = [('file' if 'static=true' in x else 'repack' if re.search('VideoCodec=hevc', x) else 'conv') for x in srcs if '/Videos/' in x]
+        res['tried in order: own file, repacked, converted (' + ' → '.join(way) + ')'] = way[:3] == ['file', 'repack', 'conv']
         res['the TV pipeline can\'t → page player plays the film'] = await ev("document.getElementById('video').currentTime > 1 && document.body.classList.contains('player')")
         res['errors'] = errs
         for k, v in res.items(): print(k, ':', v)
