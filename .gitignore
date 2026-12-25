@@ -10,3 +10,4 @@ android/hilatv.jks
 tests/*.png
 __pycache__/
 node_modules/
+tests/real_jf.json
