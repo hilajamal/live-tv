@@ -3,7 +3,7 @@
 #          picture passed through untouched. (The TV's player itself is faked: only a real TV can test that part.)
 #  page  – the page's own player in a real Chrome: does the film really play, how fast, is the conversion 8-bit H.264.
 # Also: Hebrew text subtitles are drawn by the app, right-to-left, and never burned in.
-import asyncio, json, subprocess, sys, time
+import asyncio, json, re, subprocess, sys, time
 from playwright.async_api import async_playwright
 from native_film_test import TIZEN
 J = json.load(open('real_jf.json')); UA = 'Mozilla/5.0 (SMART-TV; LINUX; Tizen 6.0) AppleWebKit/537.36 (KHTML, like Gecko) 76.0.3809.146/6.0 TV Safari/537.36'
@@ -54,7 +54,7 @@ async def main():
                 t = await open_film(pg, f['name'])
                 if kind == 'tizen':
                     # the TV player refuses every way, so the app goes through all of them; each address is then really fetched
-                    way = lambda u: 'file' if 'static=true' in u else 'repack' if 'hevc' in u.lower() else 'conv'
+                    way = lambda u: 'file' if 'static=true' in u else 'repack' if 'hevc' in (re.search(r'[?&]VideoCodec=([^&]*)', u) or ['', ''])[1] else 'conv'
                     urls = {}
                     for _ in range(100):
                         for x in await pg.evaluate("window.__av||[]"):
