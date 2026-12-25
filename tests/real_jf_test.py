@@ -5,7 +5,8 @@
 # Also: Hebrew text subtitles are drawn by the app, right-to-left, and never burned in.
 import asyncio, json, re, subprocess, sys, time
 from playwright.async_api import async_playwright
-from native_film_test import TIZEN
+from native_film_test import TIZEN, ANDROID
+from lg_film_test import HOOK, UA as LG_UA
 J = json.load(open('real_jf.json')); UA = 'Mozilla/5.0 (SMART-TV; LINUX; Tizen 6.0) AppleWebKit/537.36 (KHTML, like Gecko) 76.0.3809.146/6.0 TV Safari/537.36'
 CREDS = "localStorage.setItem('tv.jf', %s);" % json.dumps(json.dumps({k: J[k] for k in ('s', 't', 'u', 'n', 'sn')}))
 fails = []
@@ -20,8 +21,8 @@ def probe(url):
     return round(time.time() - t, 1), st, r.stderr[-400:]
 async def session(p, kind):
     b = await p.chromium.launch(channel='chrome', args=['--autoplay-policy=no-user-gesture-required'])
-    ctx = await b.new_context(viewport={'width': 1920, 'height': 1080}, **({'user_agent': UA} if kind == 'tizen' else {}))
-    await ctx.add_init_script(CREDS + (TIZEN + "window.__avFail='.';" if kind == 'tizen' else ''))
+    ctx = await b.new_context(viewport={'width': 1920, 'height': 1080}, **({'user_agent': UA} if kind == 'tizen' else {'user_agent': LG_UA} if kind == 'lg' else {}))
+    await ctx.add_init_script(CREDS + ({'tizen': TIZEN, 'android': ANDROID, 'lg': HOOK}.get(kind, '') + "window.__avFail='.';"))
     pg = await ctx.new_page(); seen = []
     async def route(r):
         u = r.request.url
@@ -49,19 +50,19 @@ async def main():
     async with async_playwright() as p:
         for f in J['items']:
             print('\n===', f['name'])
-            for kind in ('tizen', 'page'):
+            for kind in ('tizen', 'android', 'lg', 'page'):
                 b, pg, seen = await session(p, kind); print(' [' + kind + ']')
                 t = await open_film(pg, f['name'])
-                if kind == 'tizen':
+                if kind != 'page':
                     # the TV player refuses every way, so the app goes through all of them; each address is then really fetched
                     way = lambda u: 'file' if 'static=true' in u else 'repack' if 'hevc' in (re.search(r'[?&]VideoCodec=([^&]*)', u) or ['', ''])[1] else 'conv'
                     urls = {}
                     for _ in range(100):
-                        for x in await pg.evaluate("window.__av||[]"):
+                        for x in await pg.evaluate("window.__av||(window.__src||[]).filter(u=>/Videos/i.test(u)).map(u=>'open '+u)"):
                             if x.startswith('open '): urls.setdefault(way(x), x[5:])
                         if 'conv' in urls: break
                         await pg.wait_for_timeout(300)
-                    check('ways the app offers: ' + ', '.join(urls), ('file' in urls) == ('Alpha' not in f['name']) and 'repack' in urls and 'conv' in urls)
+                    check('ways the app offers: ' + ', '.join(urls), ('file' in urls) == (kind == 'android' or 'Alpha' not in f['name']) and 'repack' in urls and 'conv' in urls)
                     for w, url in urls.items():
                         sec, st, err = await asyncio.to_thread(probe, url); v = next((x for x in st if x['codec_type'] == 'video'), {}); a = next((x for x in st if x['codec_type'] == 'audio'), {})
                         check(w + ': the server delivers it', bool(v), '%ss %s %s' % (sec, v, a) if v else err)
@@ -77,8 +78,8 @@ async def main():
                     if seen:
                         sec, st, err = await asyncio.to_thread(probe, seen[-1]); v = next((x for x in st if x['codec_type'] == 'video'), {})
                         check('8-bit picture', v.get('pix_fmt') in ('yuv420p', 'yuvj420p'), v or err)
-                if kind == 'tizen': await pg.screenshot(path='real_%s_%s.png' % (kind, f['id'][:6]))
-                if kind == 'tizen':
+                if kind != 'page': await pg.screenshot(path='real_%s_%s.png' % (kind, f['id'][:6]))
+                if kind != 'page':
                     for l in await log(pg): print('      ' + l)
                     await b.close(); continue
                 # subtitles from the server, on the film

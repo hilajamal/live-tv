@@ -35,4 +35,4 @@ async def main():
         for k, v in res.items(): print(k, ':', v)
         print('LGFILM', 'PASS' if all(v is True for v in res.values() if not isinstance(v, list)) and not errs else 'FAIL')
         await b.close()
-asyncio.run(main())
+if __name__ == '__main__': asyncio.run(main())
