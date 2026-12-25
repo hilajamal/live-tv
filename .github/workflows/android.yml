@@ -21,7 +21,7 @@ jobs:
         env:
           KS: ${{ secrets.ANDROID_KEYSTORE_B64 }}
         run: |
-          if [ -n "$KS" ]; then echo "$KS" | base64 -d > android/hilatv.jks; echo "using the fixed key"; else echo "no key secret: debug key"; fi
+          if [ -n "$KS" ]; then echo "$KS" | base64 -d > android/hilatv.jks; echo "using the fixed key"; elif [ "$GITHUB_REF" = refs/heads/main ]; then echo "::error::no signing key: a release signed with another key could not update installed TVs"; exit 1; else echo "no key secret: debug key"; fi
       - name: Build
         working-directory: android
         run: gradle assembleRelease --no-daemon
