@@ -60,9 +60,11 @@ async def main():
                     for _ in range(100):
                         for x in await pg.evaluate("window.__av||(window.__src||[]).filter(u=>/Videos/i.test(u)).map(u=>'open '+u)"):
                             if x.startswith('open '): urls.setdefault(way(x), x[5:])
-                        if 'conv' in urls: break
+                        # LG: the "TV" here is this Chrome's own <video>, which may really play one of the ways
+                        plays = kind == 'lg' and await pg.evaluate("(v=>v.currentTime>1&&v.videoWidth>0)(document.getElementById('video'))")
+                        if 'conv' in urls or plays: break
                         await pg.wait_for_timeout(300)
-                    check('ways the app offers: ' + ', '.join(urls), ('file' in urls) == (kind == 'android' or 'Alpha' not in f['name']) and 'repack' in urls and 'conv' in urls)
+                    check('ways the app offers: ' + ', '.join(urls), ('file' in urls) == (kind == 'android' or 'Alpha' not in f['name']) and (plays or 'repack' in urls and 'conv' in urls), 'and it plays' if plays else '')
                     for w, url in urls.items():
                         sec, st, err = await asyncio.to_thread(probe, url); v = next((x for x in st if x['codec_type'] == 'video'), {}); a = next((x for x in st if x['codec_type'] == 'audio'), {})
                         check(w + ': the server delivers it', bool(v), '%ss %s %s' % (sec, v, a) if v else err)
