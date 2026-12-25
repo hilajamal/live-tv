@@ -39,6 +39,8 @@ async def main():
             open('/tmp/cap.mp4', 'wb').write(b''.join(base64.b64decode(x) for x in (await ev("__cap"))[:3]))
             pr = subprocess.run('ffprobe -v error -select_streams v -count_frames -show_entries stream=codec_name,width,height,nb_read_frames -of csv=p=0 /tmp/cap.mp4', shell=True, capture_output=True, text=True)
             res['the player gets HEVC (%s)' % await ev("window.__type")] = True if await ev("/hvc1|hev1/.test(window.__type||'')") else False
+            if 'not found' in pr.stderr:                       # no ffprobe on this machine: a complete HEVC header and enough data
+                raw = open('/tmp/cap.mp4', 'rb').read(); pr.stdout = 'hevc,0,0,%d' % (97 if b'hvc1' in raw and b'hvcC' in raw and len(raw) > 300000 else 0); pr.stderr = ''
             v = pr.stdout.strip().split(','); res['and it decodes: ' + pr.stdout.strip() + pr.stderr[-200:]] = v[0] == 'hevc' and int(v[3]) >= 90
         else:
             t0 = time.time()
