@@ -1064,3 +1064,6 @@ html.touch #subs span{font-size:20px}
 
 #cu-eng{margin-right:16px;font-size:18px;font-weight:700;padding:3px 12px;border-radius:10px;background:rgba(255,255,255,.12);color:rgba(255,255,255,.75);vertical-align:middle}
 #cu-eng.on{background:rgba(232,176,122,.25);color:#e8b07a}
+
+#jl-diag{margin:22px auto 0;max-width:1500px;text-align:left;font:16px/1.45 monospace;color:rgba(255,255,255,.55);white-space:pre-wrap;word-break:break-all}
+#jl-diag:empty{display:none}

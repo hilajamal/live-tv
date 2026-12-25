@@ -3671,6 +3671,9 @@
         if (r && r.ErrorCode) throw { code: r.ErrorCode };
         if (!ms || !ms.TranscodingUrl) throw { code: 'NoUrl' };
         var u = ms.TranscodingUrl; if (u.charAt(0) === '/') u = jf.s + u;
+        var tr = /TranscodeReasons=([^&]+)/.exec(u), vc = /VideoCodec=([^&]+)/.exec(u), cp = /AllowVideoStreamCopy=([^&]+)/i.exec(u);
+        dlog('jf: ' + (direct === 'native' ? 'TV player' : direct ? 'page, hevc ok' : 'page, h264') + ' · ' + Math.round(br / 1e6) + 'Mb/s · video ' + (vc ? decodeURIComponent(vc[1]) : '?') +
+          ' · ' + (tr ? 'converting: ' + decodeURIComponent(tr[1]) : 'no conversion'));
         if (u.indexOf('api_key=') < 0 && u.indexOf('ApiKey=') < 0) u += (u.indexOf('?') < 0 ? '?' : '&') + 'ApiKey=' + jf.t + '&api_key=' + jf.t;
         return { url: u, sess: r.PlaySessionId || sess, streams: ms.MediaStreams || [], ms: ms.Id || id };
       }).catch(function (e) {
@@ -3684,6 +3687,7 @@
   var jfL = { on: false, t0: 0, msg: '' };
   function jfLoad(msg) {
     if (!jfL.on) jfL.t0 = Date.now();
+    dlog('load: ' + msg);
     jfL.on = true; jfL.msg = msg; jfLoadPaint();
   }
   // Hebrew subtitles from the server: loaded as a file and shown on the film
@@ -3830,6 +3834,8 @@
     $('jl-msg').textContent = jfL.msg;
     $('jl-sec').textContent = sec >= 2 ? sec + ' שניות' : '';
     $('jl-hint').textContent = sec >= 15 ? 'סרט גדול לוקח לשרת יותר זמן להכין — עוד רגע' : '';
+    var dg = $('jl-diag');
+    if (dg) dg.textContent = sec >= 20 ? ['נגן: ' + (NV ? NV.kind : 'רגיל') + (NV_WHY ? ' · ' + NV_WHY : '')].concat(dbg.filter(function (l) { return /jf|native|avplay|hls|load:|convert|error|stall|speed/i.test(l); }).slice(-7)).join('\n') : '';
     $('jl-title').textContent = (current && current.jfId && current.name) || jfL.title || '';
   }
   setInterval(function () {
@@ -3897,7 +3903,7 @@
   // the original picture didn't work on this TV: converted from here on, same moment of the film
   function jfConvert(why, remember) {
     var ch = current; if (!ch || !ch.jfId || !ch.jfDirect) return false;
-    dlog('jf convert: ' + why);
+    dlog('jf convert: ' + why + ' (t=' + Math.round(video.currentTime || 0) + ' rs=' + video.readyState + ')');
     if (remember) { var m = load('tv.jf.caps', {}) || {}; m.nohevc = true; save('tv.jf.caps', m); }
     var at = video.currentTime || 0;
     toast(remember ? 'הטלוויזיה לא מציגה את הקובץ המקורי — עובר להמרה בשרת' : 'עובר להמרה בשרת'); jfLoad('עובר להמרה בשרת…');
