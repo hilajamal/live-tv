@@ -1073,6 +1073,7 @@
   (function () { try { var d = document.createElement('div'); d.style.cssText = 'display:flex;flex-direction:column;gap:1px;position:absolute;visibility:hidden';
     d.innerHTML = '<i></i><i></i>'; document.body.appendChild(d); var ok = d.scrollHeight === 1; d.remove(); if (!ok) document.documentElement.classList.add('nogap'); } catch (e) {} })();
   // live channels only the TV's own player can show (4K): remembered, so next time it starts there at once
+  var lgLive = load('tv.live.lg', {}) || {};          // LG: 1 = plays in the TV's own pipeline, 0 = not there either
   var liveNat = load('tv.live.nat', {}) || {}, noShow = {};
   function liveKnown(ch) { return !!(ch && liveNat[ch.key]); }
   function liveNative(ch) {
@@ -1271,7 +1272,8 @@
     if (ch.jfNative && NV && mode !== 'browse') { nativeFilm(ch, orig); return; }
     // LG: a film from the server goes straight to the TV's own media pipeline (hardware HEVC/4K) through the page's
     // <video> — no decoding in the page; if that fails, the page's player (hls.js) takes over
-    var lgNative = isWebOS && ch.jfId && !ch.lgWeb && video.canPlayType('application/vnd.apple.mpegurl') !== '';
+    // (a live 4K channel the page's player showed no picture for goes there too: lgLive)
+    var lgNative = isWebOS && (ch.jfId ? !ch.lgWeb : lgLive[ch.key] === 1) && video.canPlayType('application/vnd.apple.mpegurl') !== '';
     if (isM3U8(orig) && hlsOK && !lgNative) {
       // Samsung's media pipeline doesn't take a new stream on a live player: start a fresh one per channel there
       if (hls && (isTizen || ch.jfId || hls.jfMode)) killHls();
@@ -1313,6 +1315,7 @@
   }
   function failSource() {
     if (!current) return;
+    if (isWebOS && !hls && !current.jfId && lgLive[current.key] === 1) { lgLive[current.key] = 0; save('tv.live.lg', lgLive); trySource(); return; }   // the TV's pipeline refused it
     if (current.jfDirect) { killHls(); if (jfConvert('stream error', true)) return; }
     dlog('fail ' + current.name + ' src ' + (srcPos + 1) + '/' + order.length);
     killHls();                                  // a fatal error leaves hls.js unusable — rebuild next time
@@ -4078,6 +4081,12 @@
     if (video.videoWidth > 0 && framesShown() !== 0) { noPic.done = true; return; }
     if (NV && mode === 'browse') return;                                               // the small preview: nothing to announce
     if (NV && mode === 'player' && !(nat.tried[ch.key] && Date.now() - nat.tried[ch.key] < 10 * 60000)) { if (liveNative(ch)) return; }
+    if (isWebOS && mode === 'player' && lgLive[ch.key] !== 0) {
+      // LG: the TV's own pipeline first; no picture there either → back to the page's player and its other versions
+      lgLive[ch.key] = lgLive[ch.key] === 1 ? 0 : 1; save('tv.live.lg', lgLive);
+      dlog('live → LG pipeline ' + (lgLive[ch.key] ? 'on ' : 'off ') + ch.name);
+      status('פותח בנגן הטלוויזיה…'); noPic.ct = 0; killHls(); video.removeAttribute('src'); trySource(); return;
+    }
     dlog('no picture on ' + ch.name);
     var lv = hls && hls.levels || [], cur = hls ? hls.levels[hls.currentLevel] || hls.levels[hls.loadLevel] : null;
     var alt = -1;

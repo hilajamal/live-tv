@@ -1,20 +1,23 @@
 # Moving inside a film on the TV's own player: how long from letting go of the arrow until the film is seen again,
 # nothing covers the picture on a short jump, presses during a jump aren't lost; and the year's brackets in film titles.
-# The TV player is faked with a slow seek.   usage: python3 seek_test.py [tizen|android]
+# The TV player is faked with a slow seek.   usage: python3 seek_test.py [tizen|android|lg]
 import asyncio, sys, time
 from playwright.async_api import async_playwright
 from common import launch
 import native_film_test as N
+from lg_film_test import UA as LG_UA
 KIND = sys.argv[1] if len(sys.argv) > 1 else 'tizen'
 LAT = 700
 SLOW_T = "(function(){var a=webapis.avplay,L=null,sl=a.setListener,busy=false,o=a.seekTo;a.setListener=function(l){L=l;sl(l)};a.seekTo=function(m,ok,err){if(busy)throw new Error('InvalidStateError');busy=true;L.onbufferingstart();window.__av.push('ask '+Math.round(m/1000));setTimeout(function(){busy=false;o(m,function(){});L.onbufferingcomplete();ok&&ok()},%d)}})();" % LAT
 SLOW_A = "(function(){var a=AndroidApp,n=a.nSeek,s=a.nState,b=0;a.nSeek=function(x){b=Date.now()+%d;__av.push('ask '+Math.round(x));n(x)};a.nState=function(){var j=JSON.parse(s());if(Date.now()<b){j.buf=true;j.playing=false;j.ready=false}return JSON.stringify(j)}})();" % LAT
+# LG plays films in its <video>: the jumps are counted there
+LGASK = "window.__av=[];(function(){var d=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'currentTime');Object.defineProperty(HTMLMediaElement.prototype,'currentTime',{configurable:true,get:function(){return d.get.call(this)},set:function(v){if(this.id==='video'&&document.body.classList.contains('player'))__av.push('ask '+Math.round(v));d.set.call(this,v)}})})();"
 async def main():
     async with async_playwright() as p:
         b = await launch(p)
-        ua = 'Mozilla/5.0 (SMART-TV; LINUX; Tizen 6.0) AppleWebKit/537.36 (KHTML, like Gecko) 76.0.3809.146/6.0 TV Safari/537.36' if KIND == 'tizen' else None
+        ua = 'Mozilla/5.0 (SMART-TV; LINUX; Tizen 6.0) AppleWebKit/537.36 (KHTML, like Gecko) 76.0.3809.146/6.0 TV Safari/537.36' if KIND == 'tizen' else LG_UA if KIND == 'lg' else None
         ctx = await b.new_context(viewport={'width': 1920, 'height': 1080}, **({'user_agent': ua} if ua else {}))
-        await ctx.add_init_script(N.CREDS + (N.TIZEN + SLOW_T if KIND == 'tizen' else N.ANDROID + SLOW_A))
+        await ctx.add_init_script(N.CREDS + ({'tizen': N.TIZEN + SLOW_T, 'android': N.ANDROID + SLOW_A}.get(KIND) or LGASK))
         pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
         async def route(r):
             u = r.request.url
@@ -29,7 +32,7 @@ async def main():
         if await ev("!document.getElementById('vod-ask').classList.contains('hidden')"): await key('Enter')
         for _ in range(40):
             await pg.wait_for_timeout(250)
-            if await ev("document.body.classList.contains('native') && document.getElementById('video').currentTime > 1 && document.getElementById('jfload').classList.contains('hidden')"): break
+            if await ev("(document.body.classList.contains('native')||%d) && document.getElementById('video').currentTime > 1 && document.getElementById('jfload').classList.contains('hidden')" % (KIND == 'lg')): break
         await pg.wait_for_timeout(3000)
         # sampled every 30 ms inside the page: what covers the film, where it is
         await ev("""window.__s=[];setInterval(()=>{const l=document.getElementById('jfload'),v=document.getElementById('video');

@@ -41,6 +41,9 @@ run "Samsung: fast main screen"                          "BROWSE_FAST PASS" pyth
 run "All: surf channels without switching (▲▼ ◀▶ OK)"     "ZS PASS" python3 zs_test.py
 run "Samsung: moving inside a film — quick, picture not covered, nothing lost; brackets in titles" "SEEK PASS" python3 seek_test.py tizen
 run "Android TV: moving inside a film — quick, picture not covered, nothing lost; brackets in titles" "SEEK PASS" python3 seek_test.py android
+run "LG: moving inside a film — quick, picture not covered, nothing lost; brackets in titles" "SEEK PASS" python3 seek_test.py lg
+run "LG: 4K channel → the TV's own pipeline" "LIVE4K PASS" python3 live4k_test.py ok lg
+run "LG: 4K channel nothing can show → one message" "LIVE4K PASS" python3 live4k_test.py none lg
 run "Samsung: 4K channel → the TV's own player" "LIVE4K PASS" python3 live4k_test.py ok
 run "Samsung: 4K channel nothing can show → one message, no sound over an empty screen" "LIVE4K PASS" python3 live4k_test.py none
 run "TV: Kan library — kinds, summary, whole posters" "KANLOOK PASS" python3 kan_look_test.py
