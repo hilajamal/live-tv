@@ -1210,7 +1210,10 @@
     stallT = setTimeout(failSource, ch.radio ? 3000 : ch.jfId ? 90000 : STALL_TIMEOUT);
     if (ch.jfId) { status(''); jfLoad(ch.jfNative ? 'פותח את הסרט…' : 'השרת מכין את הסרט…'); }
     if (ch.jfNative && NV && mode !== 'browse') { nativeFilm(ch, orig); return; }
-    if (isM3U8(orig) && hlsOK) {
+    // LG: a film from the server goes straight to the TV's own media pipeline (hardware HEVC/4K) through the page's
+    // <video> — no decoding in the page; if that fails, the page's player (hls.js) takes over
+    var lgNative = isWebOS && ch.jfId && !ch.lgWeb && video.canPlayType('application/vnd.apple.mpegurl') !== '';
+    if (isM3U8(orig) && hlsOK && !lgNative) {
       // Samsung's media pipeline doesn't take a new stream on a live player: start a fresh one per channel there
       if (hls && (isTizen || ch.jfId || hls.jfMode)) killHls();
       if (!hls) {
@@ -3820,7 +3823,7 @@
   function jfPlay(it, title) {
     if (vodBusy) return;
     var fromMain = jfFromMain || !!(current && current.fromMain && mode === 'player');
-    var id = it.jf.id, sess = Math.random().toString(36).slice(2), nativeOk = !!(NV && NV.full && !isTouch && !jfNoNative[it.jf.id]);
+    var id = it.jf.id, sess = Math.random().toString(36).slice(2), nativeOk = !!(((NV && NV.full) || isWebOS) && !isTouch && !jfNoNative[it.jf.id]);
     var direct = nativeOk ? 'native' : jfCaps().hevc;
     var name = it.jf.series ? it.jf.series + ' · ' + title : title;
     vodBusy = true; jfL.title = name; jfL.ct = 0; jfLoad('בודק את מהירות החיבור לשרת…');
@@ -3878,7 +3881,7 @@
     ch.jfDirect = false;
     jfStream(ch.jfId, ch.jfSess, false).then(function (st) {
       if (current !== ch) return;
-      var ch2 = Object.assign({}, ch, { jfDirect: false, sources: [st.url] });
+      var ch2 = Object.assign({}, ch, { jfDirect: false, jfNative: false, lgWeb: isWebOS, sources: [st.url] });
       play(ch2, [ch2], false); if (at > 2) seekWhenReady(ch2, at);
     }).catch(function () { toast('השרת לא הצליח להמיר את הסרט'); });
     return true;

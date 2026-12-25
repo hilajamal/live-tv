@@ -34,6 +34,7 @@ run "Android TV: full screen → the TV's own player under a see-through page, t
 run "Samsung: full screen → the TV's own player (AVPlay) under a see-through page, time bar → back"   "NATIVE PASS" python3 native_test.py tizen
 run "Samsung (AVPlay): films straight to the TV's own player — resume, time bar, subtitles, fall-back"   "NATFILM PASS" python3 native_film_test.py tizen
 run "Android TV (ExoPlayer): films straight to the TV's own player — resume, time bar, subtitles, fall-back"   "NATFILM PASS" python3 native_film_test.py android
+run "LG: films straight to the TV's own media pipeline, page player as fall-back"   "LGFILM PASS" python3 lg_film_test.py
 run "TV: after an update, back on the channel and playing"  "UPDATE_PLAY PASS" python3 update_play_test.py tv 2
 run "Samsung: after an update, back on the channel and playing" "UPDATE_PLAY PASS" python3 update_play_test.py tizen 2
 run "Samsung: fast main screen"                          "BROWSE_FAST PASS" python3 browse_fast_test.py tizen
