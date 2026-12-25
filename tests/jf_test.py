@@ -94,8 +94,8 @@ async def main():
         res['carries on from 1:00 (%.0f s)' % t] = 55 < t < 75 and await ev("!document.getElementById('video').paused && document.body.classList.contains('player')")
         qc = await ev("fetch('http://127.0.0.1:8099/jf/__qc').then(r=>r.json())")
         res['not a kids film: original sound + Hebrew subtitles'] = qc.get('sub') == '3' and 'aud' not in qc
-        res['Hebrew subtitles shown on the film'] = await ev("(()=>{const t=[...document.getElementById('video').textTracks].find(x=>x.language==='he');return !!t && t.mode==='showing'})()")
-        res['Hebrew subtitle lines marked right-to-left (full stop at the end)'] = await ev("(()=>{const t=[...document.getElementById('video').textTracks].find(x=>x.language==='he');const c=t&&t.cues&&t.cues[0];return !!c && c.text.charCodeAt(0)===0x202B})()")
+        res['Hebrew subtitles shown on the film'] = await ev("document.getElementById('subs').textContent.includes('כתובית בעברית')")
+        res['subtitles right-to-left and centred'] = await ev("(()=>{const s=document.querySelector('#subs span');const c=getComputedStyle(s);const r=s.getBoundingClientRect();return c.direction==='rtl' && Math.abs((r.left+r.right)/2-innerWidth/2)<40})()")
         await key('Enter'); await pg.wait_for_timeout(400); await key('ArrowDown'); await pg.wait_for_timeout(200)
         for _ in range(6):
             if await ev("document.querySelector('#cubar .cu-btns button.f')?.dataset.a === 'lang'"): break

@@ -30,6 +30,8 @@ import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.hls.HlsMediaSource;
 import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.common.MimeTypes;
 
 /** Thin WebView shell around the shared www/ UI (assets/www). */
 public class MainActivity extends Activity {
@@ -54,7 +56,8 @@ public class MainActivity extends Activity {
     private SurfaceView surface;
     private ExoPlayer nplayer;
     private String nUrl = "";
-    private void nPlayNow(String url) {
+    private void nPlayNow(String url) { nPlayAt(url, 0); }
+    private void nPlayAt(String url, long startMs) {
         try {
             if (nplayer == null) {
                 nplayer = new ExoPlayer.Builder(this, new DefaultRenderersFactory(this).setEnableDecoderFallback(true)).build();
@@ -69,7 +72,10 @@ public class MainActivity extends Activity {
             nUrl = url;
             DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
                     .setUserAgent(web.getSettings().getUserAgentString()).setConnectTimeoutMs(10000).setReadTimeoutMs(15000);
-            nplayer.setMediaSource(new HlsMediaSource.Factory(http).createMediaSource(MediaItem.fromUri(url)));
+            MediaItem.Builder mi = new MediaItem.Builder().setUri(url);
+            if (url.contains(".m3u8")) mi.setMimeType(MimeTypes.APPLICATION_M3U8);
+            nplayer.setMediaSource(new DefaultMediaSourceFactory(http).createMediaSource(mi.build()));
+            if (startMs > 0) nplayer.seekTo(startMs);
             surface.setVisibility(View.VISIBLE);
             nplayer.setPlayWhenReady(true);
             nplayer.prepare();
@@ -164,10 +170,32 @@ public class MainActivity extends Activity {
         /** TVs: the channel plays in the TV's own player under the page. */
         @JavascriptInterface public boolean nAvail() { return isTv; }
         @JavascriptInterface public void nPlay(final String url) { runOnUiThread(() -> nPlayNow(url)); }
+        @JavascriptInterface public void nPlayAt(final String url, final double startSec) { runOnUiThread(() -> MainActivity.this.nPlayAt(url, (long) (startSec * 1000))); }
+        @JavascriptInterface public void nSeek(final double sec) { runOnUiThread(() -> { if (nplayer != null) nplayer.seekTo((long) (sec * 1000)); }); }
+        /** where the TV's own player is: position, length, playing, buffering, picture size */
+        @JavascriptInterface public String nState() {
+            final String[] out = { "{}" };
+            final java.util.concurrent.CountDownLatch l = new java.util.concurrent.CountDownLatch(1);
+            runOnUiThread(() -> {
+                try {
+                    if (nplayer != null) {
+                        long d = nplayer.getDuration();
+                        VideoSize v = nplayer.getVideoSize();
+                        out[0] = "{\"pos\":" + nplayer.getCurrentPosition() / 1000.0 + ",\"dur\":" + (d > 0 ? d / 1000.0 : 0) +
+                                ",\"playing\":" + nplayer.isPlaying() + ",\"want\":" + nplayer.getPlayWhenReady() +
+                                ",\"buf\":" + (nplayer.getPlaybackState() == Player.STATE_BUFFERING) + ",\"ready\":" + (nplayer.getPlaybackState() == Player.STATE_READY) +
+                                ",\"ended\":" + (nplayer.getPlaybackState() == Player.STATE_ENDED) + ",\"w\":" + v.width + ",\"h\":" + v.height + "}";
+                    }
+                } catch (Exception ignored) {}
+                l.countDown();
+            });
+            try { l.await(300, java.util.concurrent.TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) {}
+            return out[0];
+        }
         @JavascriptInterface public void nStop() { runOnUiThread(MainActivity.this::nStopNow); }
         @JavascriptInterface public void nPause(final boolean p) { runOnUiThread(() -> { if (nplayer != null) nplayer.setPlayWhenReady(!p); }); }
         /** bumped by hand whenever this native part changes (android/NATIVE_VERSION): the page offers the update */
-        @JavascriptInterface public int nativeVer() { return 2; }
+        @JavascriptInterface public int nativeVer() { return 3; }
         @JavascriptInterface public int apkVersion() { try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode; } catch (Exception e) { return 0; } }
         /** a newer app: downloaded and handed to Android's installer (asks the viewer to confirm) */
         @JavascriptInterface public void installApk(final String url) { new Thread(() -> Updater.install(MainActivity.this, url)).start(); }

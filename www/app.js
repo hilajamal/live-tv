@@ -625,6 +625,7 @@
   function ensureRendered(far) {
     var secs = rowsEl.children, later = false;
     for (var i = 0; i < rows.length; i++) {
+      if (!secs[i] || !secs[i].querySelector('.track')) continue;
       var d = Math.abs(i - focus.r), near = isTouch || d <= 2;
       if (near && !rendered[i]) {
         if (d === 2 && !far && Date.now() - arrowAt < 60) { later = true; continue; }   // moving with the arrows: two rows away is drawn once the remote rests
@@ -976,37 +977,149 @@
     deepT = setInterval(function () { if (mode === 'player' && current && !document.hidden) warmAround(currentList, current, true); }, 6000);
   }
 
-  // ---- Android TVs: full screen goes to the TV's own player (hardware 4K/HEVC, full quality) under the page ----
-  // the page's player finds a working stream first; once the TV's player shows its first picture the page stops its own
-  var nat = { on: false, pending: null, tried: {}, since: 0, ch: null };
-  function natAvail() { try { return !!(window.AndroidApp && AndroidApp.nAvail && AndroidApp.nAvail()); } catch (e) { return false; } }
-  var NAT_OK = natAvail();
+  // ---- the TV's own player (Android TV: ExoPlayer via the app; Samsung: AVPlay) — hardware 4K/HEVC, full quality ----
+  // It draws under the page (see-through while it plays). Live channels: the page's player finds a working stream
+  // first and hands over once the TV's player shows a picture. Films from the server: straight to the TV's player.
+  // While it plays, the page's <video> element reports the TV player's time, length and state, so the time bar,
+  // resume, subtitles and the rest work unchanged.
+  var NV = (function () {
+    try {
+      if (window.AndroidApp && AndroidApp.nAvail && AndroidApp.nAvail()) {
+        var full = !!AndroidApp.nState;
+        return { kind: 'android', full: full,
+          play: function (u, at) { if (full && AndroidApp.nPlayAt) AndroidApp.nPlayAt(u, at || 0); else AndroidApp.nPlay(u); },
+          stop: function () { AndroidApp.nStop(); }, pause: function (p) { AndroidApp.nPause(p); },
+          seek: function (t) { if (AndroidApp.nSeek) AndroidApp.nSeek(t); },
+          state: function () { try { return full ? JSON.parse(AndroidApp.nState() || '{}') : {}; } catch (e) { return {}; } } };
+      }
+      var av = window.webapis && webapis.avplay;
+      if (av) {
+        var st = { pos: 0, dur: 0, playing: false, buf: false, ready: false, ended: false, w: 0, h: 0 }, framed = false;
+        var obj = document.getElementById('avplayer');
+        return { kind: 'tizen', full: true,
+          play: function (u, at) {
+            try { av.stop(); av.close(); } catch (e) {}
+            st = { pos: at || 0, dur: 0, playing: false, buf: true, ready: false, ended: false, w: 0, h: 0 }; framed = false;
+            if (obj) obj.style.display = 'block';
+            av.open(u);
+            try { av.setStreamingProperty('SET_MODE_4K', 'TRUE'); } catch (e) {}
+            av.setDisplayRect(0, 0, 1920, 1080);
+            try { av.setDisplayMethod('PLAYER_DISPLAY_MODE_LETTER_BOX'); } catch (e) {}
+            av.setListener({
+              onbufferingstart: function () { st.buf = true; },
+              onbufferingcomplete: function () { st.buf = false; },
+              oncurrentplaytime: function (ms) { st.pos = ms / 1000; st.buf = false; if (!framed && ms > 0) { framed = true; window.tvNative('frame'); } },
+              onstreamcompleted: function () { st.ended = true; st.playing = false; window.tvNative('ended'); },
+              onerror: function (e) { dlog('avplay error ' + e); window.tvNative('error'); },
+              onevent: function () {}
+            });
+            av.prepareAsync(function () {
+              try { st.dur = (av.getDuration() || 0) / 1000; } catch (e) {}
+              st.ready = true;
+              var go = function () { try { av.play(); st.playing = true; } catch (e) { window.tvNative('error'); } };
+              if (at > 1) av.seekTo(Math.floor(at * 1000), go, go); else go();
+              try {
+                var info = av.getCurrentStreamInfo() || [];
+                info.forEach(function (x) { if (x.type === 'VIDEO') { var e = JSON.parse(x.extra_info || '{}'); st.w = +e.Width || 0; st.h = +e.Height || 0; } });
+                if (st.h) window.tvNative('size', st.h);
+              } catch (e) {}
+            }, function (e) { dlog('avplay prepare ' + e); window.tvNative('error'); });
+          },
+          stop: function () { try { av.stop(); av.close(); } catch (e) {} st.playing = false; if (obj) obj.style.display = 'none'; },
+          pause: function (p) { try { if (p) av.pause(); else av.play(); st.playing = !p; } catch (e) {} },
+          seek: function (t) { try { st.buf = true; av.seekTo(Math.max(0, Math.floor(t * 1000)), function () { st.buf = false; }, function () { st.buf = false; }); st.pos = t; } catch (e) {} },
+          state: function () { try { var s2 = av.getState(); st.playing = s2 === 'PLAYING'; if (!st.dur) st.dur = (av.getDuration() || 0) / 1000; } catch (e) {} return st; } };
+      }
+    } catch (e) {}
+    return null;
+  })();
+  var NAT_OK = !!NV;
   // flex "gap" support (old Samsung/LG browsers don't have it): the CSS falls back to margins
   (function () { try { var d = document.createElement('div'); d.style.cssText = 'display:flex;flex-direction:column;gap:1px;position:absolute;visibility:hidden';
     d.innerHTML = '<i></i><i></i>'; document.body.appendChild(d); var ok = d.scrollHeight === 1; d.remove(); if (!ok) document.documentElement.classList.add('nogap'); } catch (e) {} })();
+  var nat = { on: false, pending: null, tried: {}, since: 0, ch: null, st: {}, shim: false };
+  // the page's <video> reports the TV player while it plays
+  var SHIM = ['currentTime', 'duration', 'paused', 'ended', 'readyState', 'videoWidth', 'videoHeight', 'seekable', 'buffered', 'play', 'pause'];
+  function shimOn() {
+    if (nat.shim) return; nat.shim = true; nat.st = { pos: 0, dur: 0, playing: false, ready: false };
+    var S = function () { return nat.st; };
+    var rng = function () { var d = S().dur || 0; return { length: d ? 1 : 0, start: function () { return 0; }, end: function () { return d; } }; };
+    var def = function (k, d) { try { Object.defineProperty(video, k, d); } catch (e) {} };
+    def('currentTime', { configurable: true, get: function () { return S().pos || 0; }, set: function (t) { nat.st.pos = t; NV.seek(t); } });
+    def('duration', { configurable: true, get: function () { return S().dur || NaN; } });
+    def('paused', { configurable: true, get: function () { return S().want === false || (!S().playing && !S().buf && S().ready); } });
+    def('ended', { configurable: true, get: function () { return !!S().ended; } });
+    def('readyState', { configurable: true, get: function () { return S().ready ? (S().buf ? 2 : 4) : 0; } });
+    def('videoWidth', { configurable: true, get: function () { return S().w || (S().ready ? 1920 : 0); } });
+    def('videoHeight', { configurable: true, get: function () { return S().h || (S().ready ? 1080 : 0); } });
+    def('seekable', { configurable: true, get: rng });
+    def('buffered', { configurable: true, get: rng });
+    def('play', { configurable: true, value: function () { nat.st.want = true; NV.pause(false); video.dispatchEvent(new Event('play')); return Promise.resolve(); } });
+    def('pause', { configurable: true, value: function () { nat.st.want = false; NV.pause(true); video.dispatchEvent(new Event('pause')); } });
+  }
+  function shimOff() { if (!nat.shim) return; nat.shim = false; SHIM.forEach(function (k) { try { delete video[k]; } catch (e) {} }); }
+  var natPoll = null;
+  function natPollOn() {
+    clearInterval(natPoll);
+    var was = {};
+    natPoll = setInterval(function () {
+      if (!nat.on && !nat.pending) { clearInterval(natPoll); return; }
+      var s2 = NV.state() || {}, want = nat.st.want;
+      nat.st = s2; if (want === false) nat.st.want = false;
+      if (!nat.shim) return;
+      if (s2.ready && !was.ready) { video.dispatchEvent(new Event('loadedmetadata')); video.dispatchEvent(new Event('canplay')); }
+      if (s2.playing && !was.playing) video.dispatchEvent(new Event('playing'));
+      if (s2.buf && !was.buf) video.dispatchEvent(new Event('waiting'));
+      if (s2.pos !== was.pos) video.dispatchEvent(new Event('timeupdate'));
+      if (s2.ended && !was.ended) video.dispatchEvent(new Event('ended'));
+      was = s2;
+    }, 250);
+  }
+  function natMark(on) { document.body.classList.toggle('native', on); document.documentElement.classList.toggle('native', on); }
   function nativeOff(replay) {
     if (!nat.on && !nat.pending) return;
     var was = nat.on; nat.on = false; nat.pending = null; nat.ch = null;
-    try { AndroidApp.nStop(); } catch (e) {}
-    document.body.classList.remove('native'); document.documentElement.classList.remove('native');
+    try { NV.stop(); } catch (e) {}
+    shimOff(); natMark(false); clearInterval(natPoll);
     if (replay && was && current && mode === 'player') { var ch = current; current = null; play(ch, currentList, false); }
+  }
+  // a film from the server: straight to the TV's player (the page's player is the fall-back)
+  function nativeFilm(ch, url) {
+    nat.pending = ch; nat.on = false; nat.ch = ch;
+    killHls(); video.removeAttribute('src'); try { video.load(); } catch (e) {}
+    shimOn(); natPollOn();
+    try { NV.play(url, 0); } catch (e) { window.tvNative('error'); }
   }
   window.tvNative = function (ev, v) {
     if (ev === 'frame' && nat.pending && nat.pending === current && mode === 'player') {
       nat.on = true; nat.ch = current; nat.pending = null;
-      clearTimeout(stallT); killHls(); stopActiveAudio();
-      video.removeAttribute('src'); try { video.load(); } catch (e) {}
-      document.body.classList.add('native'); document.documentElement.classList.add('native'); dlog('native on ' + current.name);
-    } else if (ev === 'size' && nat.on && v) {
+      clearTimeout(stallT);
+      if (!nat.shim) { killHls(); stopActiveAudio(); video.removeAttribute('src'); try { video.load(); } catch (e) {} if (NV.full) { shimOn(); natPollOn(); } }
+      natMark(true); dlog('native on ' + current.name + ' (' + NV.kind + ')');
+      if (current.jfId) jfLoadOff();
+    } else if (ev === 'size' && (nat.on || nat.pending) && v) {
       var el = $('osd-res'); if (el) el.textContent = v >= 2000 ? '4K' : v + 'p';
     } else if (ev === 'error' || ev === 'ended' || ev === 'stopped') {
-      if (current) nat.tried[current.key] = Date.now();
-      var was = nat.on; nat.pending = null;
-      if (was) { nat.on = false; document.body.classList.remove('native'); document.documentElement.classList.remove('native'); if (current && mode === 'player' && ev !== 'stopped') { var ch = current; current = null; play(ch, currentList, false); } }
+      if (ev === 'ended' && nat.shim) return;                       // a film that ended: the page's own "ended" handling runs
+      var ch = current; if (ch) nat.tried[ch.key] = Date.now();
+      var was = nat.on || nat.pending;
+      if (!was) return;
+      var at = nat.shim ? (nat.st.pos || 0) : 0, film = ch && ch.jfId;
+      nat.on = false; nat.pending = null; try { NV.stop(); } catch (e) {} shimOff(); natMark(false); clearInterval(natPoll);
+      if (ch && mode === 'player' && ev !== 'stopped') {
+        dlog('native failed → page player');
+        if (film) {
+          jfNoNative[ch.jfId] = 1; jfLoad('עובר לנגן הרגיל…');
+          jfStream(ch.jfId, ch.jfSess, jfCaps().hevc, { a: ch.jfA, s: ch.jfS }).then(function (st) {
+            var c2 = Object.assign({}, ch, { jfNative: false, jfDirect: jfCaps().hevc, sources: [st.url] }); current = null; play(c2, [c2], false); if (at > 2) seekWhenReady(c2, at);
+          }).catch(function () { jfLoadOff(); toast('הסרט לא נפתח'); });
+        }
+        else { current = null; play(ch, currentList, false); }
+      }
     }
   };
   if (NAT_OK) setInterval(function () {
-    if (nat.on && (mode !== 'player' || current !== nat.ch)) { nativeOff(false); return; }
+    if ((nat.on || nat.pending) && (mode !== 'player' || current !== nat.ch)) { if (!(nat.pending && current === nat.pending)) { nativeOff(false); return; } }
     if (nat.on || nat.pending) return;
     var ch = current;
     if (mode !== 'player' || !ch || ch.vod || ch.jfId || ch.radio || isRadio() || ts || !streamUrl || cuOpen()) { nat.since = 0; return; }
@@ -1014,8 +1127,8 @@
     if (video.readyState < 2 || video.paused) { nat.since = 0; return; }
     if (!nat.since) { nat.since = Date.now(); return; }
     if (Date.now() - nat.since < 1200) return;
-    nat.pending = ch; nat.since = 0;
-    try { AndroidApp.nPlay(streamUrl); } catch (e) { nat.pending = null; }
+    nat.pending = ch; nat.ch = ch; nat.since = 0;
+    try { NV.play(streamUrl, 0); if (NV.full) natPollOn(); } catch (e) { nat.pending = null; }
   }, 400);
   function killHls() { if (hls) { try { hls.destroy(); } catch (e) {} hls = null; } }
   function stopPlayback() {
@@ -1095,7 +1208,8 @@
     // a film from a Jellyfin server: the server first has to prepare (convert) it, which can take a good while —
     // wait for it instead of giving up after a few seconds like on a live channel
     stallT = setTimeout(failSource, ch.radio ? 3000 : ch.jfId ? 90000 : STALL_TIMEOUT);
-    if (ch.jfId) { status(''); jfLoad('השרת מכין את הסרט…'); }
+    if (ch.jfId) { status(''); jfLoad(ch.jfNative ? 'פותח את הסרט…' : 'השרת מכין את הסרט…'); }
+    if (ch.jfNative && NV && mode !== 'browse') { nativeFilm(ch, orig); return; }
     if (isM3U8(orig) && hlsOK) {
       // Samsung's media pipeline doesn't take a new stream on a live player: start a fresh one per channel there
       if (hls && (isTizen || ch.jfId || hls.jfMode)) killHls();
@@ -1383,7 +1497,7 @@
   }
   function cuBtns() { return $('cubar').querySelectorAll('.cu-btns button'); }
   function cuShow(zone) {
-    if (nat.on) nativeOff(true);                                // time bar / going back in time: the page's player does it
+    if (nat.on && current && !current.jfId) nativeOff(true);    // live: going back in time is the page player's job (films stay)
     var bs = cuBtns();
     for (var i = 0; i < bs.length; i++) bs[i].classList.toggle('na', !cuAvail(CU_ACTS[i]));
     if (!cuOpen()) { cuZone = zone || 'bar'; cuFocus = firstBtn(); }
@@ -3518,7 +3632,8 @@
     return st;
   }
   function jfStream3(id, sess, direct, br, aIdx, sIdx) {
-    var c = jfCaps(), hevc = direct && c.hevc, aud = 'aac,mp3' + (c.ac3 ? ',ac3' : '') + (c.eac3 ? ',eac3' : '');
+    // the TV's own player takes the film as it is (HEVC/4K, surround sound): the server only repacks it, fast
+    var c = direct === 'native' ? { hevc: true, ac3: true, eac3: true } : jfCaps(), hevc = direct && c.hevc, aud = 'aac,mp3' + (c.ac3 ? ',ac3' : '') + (c.eac3 ? ',eac3' : '');
     var prof = { Name: 'Hila TV', MaxStreamingBitrate: br, MaxStaticBitrate: br, MusicStreamingTranscodingBitrate: 384000,
       DirectPlayProfiles: [], ContainerProfiles: [], CodecProfiles: [], ResponseProfiles: [],
       TranscodingProfiles: [{ Container: hevc ? 'mp4' : 'ts', Type: 'Video', VideoCodec: hevc ? 'hevc,h264' : 'h264', AudioCodec: aud, Context: 'Streaming', Protocol: 'hls',
@@ -3546,27 +3661,43 @@
     jfL.on = true; jfL.msg = msg; jfLoadPaint();
   }
   // Hebrew subtitles from the server: loaded as a file and shown on the film
-  var jfSubFor = null;
+  // subtitles drawn by the app itself (right-to-left, centred, big) — the same on every TV and with any player
+  var jfSubFor = null, subCues = [], subShown = '';
+  function vttTime(t) { var p = t.trim().replace(',', '.').split(':'); var s = 0; for (var i = 0; i < p.length; i++) s = s * 60 + parseFloat(p[i]); return s; }
+  function parseSubs(txt) {
+    var out = [], blocks = txt.replace(/\r/g, '').split(/\n\s*\n/);
+    blocks.forEach(function (b) {
+      var ls = b.split('\n'), k = -1;
+      for (var i = 0; i < ls.length; i++) if (ls[i].indexOf('-->') > 0) { k = i; break; }
+      if (k < 0) return;
+      var tt = ls[k].split('-->'), text = ls.slice(k + 1).join('\n').replace(/<[^>]+>/g, '').replace(/\{\\[^}]*\}/g, '').trim();
+      if (text) out.push({ a: vttTime(tt[0]), b: vttTime(tt[1].trim().split(/\s+/)[0]), t: text });
+    });
+    return out;
+  }
   function jfSubs() {
     var ch = current;
-    [].slice.call(video.querySelectorAll('track.jfsub')).forEach(function (t) { if (!ch || ch.jfSub !== t._sub) { try { URL.revokeObjectURL(t.src); } catch (e) {} t.remove(); } });
-    if (!ch || !ch.jfSub || jfSubFor === ch.jfSub && video.querySelector('track.jfsub')) return;
-    jfSubFor = ch.jfSub; var sub = ch.jfSub;
+    if (!ch || !ch.jfSub) { subCues = []; jfSubFor = null; subPaint(''); return; }
+    if (jfSubFor === ch.jfSub) return;
+    jfSubFor = ch.jfSub; subCues = []; var sub = ch.jfSub;
     var x = new XMLHttpRequest(); x.open('GET', sub.url, true); x.timeout = 20000;
     x.setRequestHeader('X-Emby-Token', jf.t); x.setRequestHeader('Authorization', jfAuth(jf.t));
-    x.onload = function () {
-      if (x.status !== 200 || !current || current.jfSub !== sub) return;
-      var txt = x.responseText; if (!/^WEBVTT/.test(txt)) txt = 'WEBVTT\n\n' + txt.replace(/(\d\d:\d\d:\d\d),(\d\d\d)/g, '$1.$2');   // srt → vtt
-      // Hebrew lines: marked right-to-left, so a full stop or "?" sits at the end of the sentence, not at its start
-      txt = txt.split('\n').map(function (l) { return /[\u0590-\u05FF\u0600-\u06FF]/.test(l) && l.indexOf('-->') < 0 ? '\u202B' + l + '\u202C' : l; }).join('\n');
-      var tr = document.createElement('track'); tr.className = 'jfsub'; tr.kind = 'subtitles'; tr.srclang = 'he'; tr.label = 'עברית'; tr._sub = sub;
-      tr.src = URL.createObjectURL(new Blob([txt], { type: 'text/vtt' })); tr.default = true;
-      video.appendChild(tr);
-      setTimeout(function () { try { for (var i = 0; i < video.textTracks.length; i++) video.textTracks[i].mode = video.textTracks[i].language === 'he' ? 'showing' : 'disabled'; } catch (e) {} }, 50);
-    };
+    x.onload = function () { if (x.status === 200 && current && current.jfSub === sub) subCues = parseSubs(x.responseText); };
     x.send();
   }
+  function subPaint(t) {
+    if (t === subShown) return; subShown = t;
+    var el = $('subs'); el.innerHTML = t ? t.split('\n').map(function (l) { return '<span>' + esc(l) + '</span>'; }).join('<br>') : '';
+  }
+  setInterval(function () {
+    var ch = current;
+    if (!ch || !ch.jfSub || !subCues.length || mode !== 'player') { subPaint(''); return; }
+    var t = video.currentTime, txt = '';
+    for (var i = 0; i < subCues.length; i++) { var c = subCues[i]; if (t >= c.a && t <= c.b) { txt = (txt ? txt + '\n' : '') + c.t; } else if (c.a > t) break; }
+    subPaint(txt);
+  }, 200);
   video.addEventListener('loadedmetadata', function () { jfSubs(); });
+  setInterval(function () { if (current && current.jfSub !== jfSubFor) jfSubs(); }, 1000);
   // ---- next episode: near the end of an episode a card counts down and the next one starts by itself ----
   var jfNext = null;
   function jfNextCheck() {
@@ -3685,16 +3816,17 @@
     jfLoadPaint();
   }, 500);
   video.addEventListener('waiting', function () { if (current && current.jfId && mode === 'player' && !jfL.on) jfLoad('טוען…'); });
-  var jfFromMain = false;
+  var jfFromMain = false, jfNoNative = {};
   function jfPlay(it, title) {
     if (vodBusy) return;
     var fromMain = jfFromMain || !!(current && current.fromMain && mode === 'player');
-    var id = it.jf.id, sess = Math.random().toString(36).slice(2), direct = jfCaps().hevc;
+    var id = it.jf.id, sess = Math.random().toString(36).slice(2), nativeOk = !!(NV && NV.full && !isTouch && !jfNoNative[it.jf.id]);
+    var direct = nativeOk ? 'native' : jfCaps().hevc;
     var name = it.jf.series ? it.jf.series + ' · ' + title : title;
     vodBusy = true; jfL.title = name; jfL.ct = 0; jfLoad('בודק את מהירות החיבור לשרת…');
     jfStream(id, sess, direct, { it: it }).then(function (st) {
       vodBusy = false;
-      var ch = { key: 'jf:' + jf.u + ':' + id, jfIt: it, fromMain: fromMain, jfSub: st.sub || null, jfAudio: st.audio || [], jfSubs: st.subs || [], jfA: st.a, jfS: st.s, jfId: id, jfSess: st.sess, jfDirect: direct, name: name, logo: it.img, cats: [], sources: [st.url], quality: '', flags: [], num: '', vod: true, prog: vodProg ? vodProg.t : 'VOD' };
+      var ch = { key: 'jf:' + jf.u + ':' + id, jfNative: nativeOk, jfIt: it, fromMain: fromMain, jfSub: st.sub || null, jfAudio: st.audio || [], jfSubs: st.subs || [], jfA: st.a, jfS: st.s, jfId: id, jfSess: st.sess, jfDirect: direct, name: name, logo: it.img, cats: [], sources: [st.url], quality: '', flags: [], num: '', vod: true, prog: vodProg ? vodProg.t : 'VOD' };
       var saved = vodPos()[ch.key];
       if (!saved && it.jf.pos > 20) saved = { t: Math.floor(it.jf.pos), d: 0 };          // stopped elsewhere (another Jellyfin app)
       if (st.heb) toast('🔊 מדובב לעברית'); else if (st.s >= 0) toast('💬 כתוביות בעברית');
@@ -3713,7 +3845,7 @@
     var ch = current;
     if (!ch || ch.jfId || ch.radio || (mode !== 'player' && mode !== 'browse')) { noPic.ch = null; return; }
     if (noPic.ch !== ch) { noPic = { ch: ch, t0: Date.now(), ct: video.currentTime, done: false, tried: {} }; return; }
-    if (noPic.done || video.paused || video.readyState < 3) return;
+    if (noPic.done || nat.on || nat.pending || video.paused || video.readyState < 3) return;
     if (video.currentTime - noPic.ct < 4) return;
     if (video.videoWidth > 0 && framesShown() !== 0) { noPic.done = true; return; }
     noPic.done = true;
@@ -3763,7 +3895,7 @@
     }).catch(function () {});
   }
   setInterval(function () {                                   // sound but no picture → convert
-    var ch = current; if (!ch || !ch.jfDirect || mode !== 'player' || video.paused) return;
+    var ch = current; if (!ch || !ch.jfDirect || nat.shim || nat.on || mode !== 'player' || video.paused) return;
     if (video.currentTime > 4 && (video.videoWidth === 0 || framesShown() === 0)) jfConvert('no picture', true);
   }, 1000);
   // a film that doesn't move (stuck on a dark screen): the original first goes to the converted stream; a converted one
