@@ -2204,8 +2204,7 @@
       if (cuOpen() && cuKey(k)) return;
       var surf = current && !current.vod && !isRadio();
       if ((k === K.LEFT || k === K.RIGHT) && current && (ts || current.vod)) { cuShow('bar'); scrubStep(k === K.LEFT ? -1 : 1); return; }   // watching back in time: ◀ ▶ move on the time bar
-      if (surf && (k === K.LEFT || k === K.RIGHT)) { zsShow(0); return; }                     // ◀ ▶ = the guide strip for this channel
-      if (surf && (k === K.UP || k === K.DOWN)) { zsShow(k === K.UP ? 1 : -1); return; }     // ▲▼ = look at other channels, no switching
+      if (surf && [K.LEFT, K.RIGHT, K.UP, K.DOWN].indexOf(k) >= 0) { zsShow(0); return; }     // any arrow = this channel's guide strip; ▲▼ again = other channels, no switching
       if (k === K.UP || k === K.CH_UP) zap(1);          // CH+ = higher channel number, switches at once
       else if (k === K.DOWN || k === K.CH_DOWN) zap(-1);
       else showOSD();

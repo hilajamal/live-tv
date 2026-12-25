@@ -34,9 +34,16 @@ async def main():
     src=lambda: pg.evaluate("document.getElementById('video').currentSrc||document.getElementById('video').src")
     await pg.keyboard.press('Enter'); await pg.wait_for_timeout(3000)
     title0=await pg.evaluate("document.getElementById('osd-title').textContent"); s0=await src()
+    for k0 in ('ArrowDown', 'ArrowUp'):
+        await pg.keyboard.press(k0); await pg.wait_for_timeout(200)
+        res['first '+k0+' opens the guide of the channel being watched: '+str(await name())]=await zs() and '11' in (await name()) and (await foc()).startswith('עכשיו')
+        if k0=='ArrowDown':
+            await pg.keyboard.press('ArrowDown'); await pg.wait_for_timeout(200)
+            res['second ▼ goes to another channel']='12' in (await name())
+            await pg.keyboard.press('Escape'); await pg.wait_for_timeout(400)
     await pg.keyboard.press('ArrowUp'); await pg.wait_for_timeout(120)
     res['no summary right away']=not await pg.evaluate("!!document.querySelector('#zs .zs-desc')")
-    res['▲ opens the strip on the next channel']=await zs() and '12' in (await name())
+    res['second ▲ = the next channel']=await zs() and '12' in (await name())
     res['still watching the same channel']=(await src())==s0
     res['focus starts on now: '+await foc()]=(await foc()).startswith('עכשיו')
     await pg.wait_for_timeout(900)
@@ -53,7 +60,7 @@ async def main():
     await pg.screenshot(path='zs.png')
     await pg.keyboard.press('Escape'); await pg.wait_for_timeout(300)
     res['back closes, nothing changed']=(not await zs()) and (await src())==s0 and await pg.evaluate("document.body.classList.contains('player')")
-    await pg.keyboard.press('ArrowUp'); await pg.wait_for_timeout(300); await pg.keyboard.press('Enter'); await pg.wait_for_timeout(2500)
+    await pg.keyboard.press('ArrowUp'); await pg.wait_for_timeout(300); await pg.keyboard.press('ArrowUp'); await pg.wait_for_timeout(300); await pg.keyboard.press('Enter'); await pg.wait_for_timeout(2500)
     res['OK switches: '+await pg.evaluate("document.getElementById('osd-title').textContent")]='12' in await pg.evaluate("document.getElementById('osd-title').textContent") and not await zs()
     await pg.keyboard.press('PageDown'); await pg.wait_for_timeout(2500)
     res['CH- switches at once: '+await pg.evaluate("document.getElementById('osd-title').textContent")]='11' in await pg.evaluate("document.getElementById('osd-title').textContent") and not await zs()

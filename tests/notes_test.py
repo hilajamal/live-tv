@@ -2,6 +2,10 @@
 import asyncio
 from playwright.async_api import async_playwright
 from common import launch
+# the last 12 versions of the changelog (older ones are not kept in the app)
+import os, re
+V = re.findall(r'^## (\S+)', open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'CHANGELOG.md'), encoding='utf-8').read(), re.M)
+NEW, OLD = V[0], V[12]
 async def main():
   async with async_playwright() as p:
     b=await launch(p); pg=await b.new_page(viewport={'width':1600,'height':900}); errs=[]; pg.on('pageerror',lambda e:errs.append(str(e)))
@@ -10,7 +14,7 @@ async def main():
       else: await r.abort()
     await pg.route('**/*',route)
     await pg.goto('http://127.0.0.1:8099/app/index.html'); await pg.wait_for_timeout(2000)
-    await pg.evaluate("window.tvUpdateFx('1.1.40','1.1.52')"); await pg.wait_for_timeout(4000)
+    await pg.evaluate("window.tvUpdateFx('%s','%s')" % (OLD, NEW)); await pg.wait_for_timeout(4000)
     n=await pg.evaluate("document.querySelectorAll('#upcover .uc-notes li').length")
     await pg.screenshot(path='notes.png')
     await pg.wait_for_timeout(8000)

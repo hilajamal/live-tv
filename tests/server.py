@@ -36,8 +36,8 @@ class H(http.server.SimpleHTTPRequestHandler):
                 body='#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2000000,RESOLUTION=1280x720\nindex.m3u8\n'
             else:
                 # a real server converts first: the first answer for a film comes only after a while
-                k='slow-'+p.split('/')[2]
-                if not H.QC.get(k): H.QC[k]=1; import time as _t; _t.sleep(9)
+                k='slow-'+self.path.split('/')[2]
+                if k!='slow-x' and not H.QC.get(k): H.QC[k]=1; import time as _t; _t.sleep(9)
                 L=['#EXTM3U','#EXT-X-VERSION:7','#EXT-X-TARGETDURATION:2','#EXT-X-PLAYLIST-TYPE:VOD','#EXT-X-MEDIA-SEQUENCE:0','#EXT-X-MAP:URI="/ch1/init.mp4"']
                 for sq in range(60):
                     if sq%15==0 and sq: L.append('#EXT-X-DISCONTINUITY')
@@ -91,8 +91,8 @@ class H(http.server.SimpleHTTPRequestHandler):
                 b=('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=8000000,RESOLUTION=1920x1080\nmain.m3u8?api_key=TOK1\n').encode()
             else:
                 # a real server converts first: the first answer for a film comes only after a while
-                k='slow-'+p.split('/')[2]
-                if not H.QC.get(k): H.QC[k]=1; import time as _t; _t.sleep(9)
+                k='slow-'+self.path.split('/')[2]
+                if k!='slow-x' and not H.QC.get(k): H.QC[k]=1; import time as _t; _t.sleep(9)
                 L=['#EXTM3U','#EXT-X-VERSION:7','#EXT-X-TARGETDURATION:2','#EXT-X-PLAYLIST-TYPE:VOD','#EXT-X-MEDIA-SEQUENCE:0','#EXT-X-MAP:URI="/ch1/init.mp4"']
                 for sq in range(90):
                     if sq%15==0 and sq: L.append('#EXT-X-DISCONTINUITY')
