@@ -95,7 +95,7 @@ async def main():
         qc = await ev("fetch('http://127.0.0.1:8099/jf/__qc').then(r=>r.json())")
         res['not a kids film: original sound + Hebrew subtitles (not burned in by the server)'] = 'sub' not in qc and 'aud' not in qc
         res['Hebrew subtitles shown on the film'] = await ev("document.getElementById('subs').textContent.includes('כתובית בעברית')")
-        res['subtitles right-to-left, aligned to the right'] = await ev("(()=>{const s=document.querySelector('#subs span');const c=getComputedStyle(s);const r=s.getBoundingClientRect();return c.direction==='rtl' && Math.abs(r.right-(innerWidth-120))<30})()")
+        res['subtitles right-to-left, centred'] = await ev("(()=>{const s=document.querySelector('#subs span');const r=s.getBoundingClientRect();return getComputedStyle(s).direction==='rtl' && Math.abs((r.left+r.right)/2-innerWidth/2)<40})()")
         await key('Enter'); await pg.wait_for_timeout(400); await key('ArrowDown'); await pg.wait_for_timeout(200)
         for _ in range(6):
             if await ev("document.querySelector('#cubar .cu-btns button.f')?.dataset.a === 'lang'"): break

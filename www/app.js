@@ -995,28 +995,35 @@
       }
       var av = window.webapis && webapis.avplay;
       if (av) {
-        var st = { pos: 0, dur: 0, playing: false, buf: false, ready: false, ended: false, w: 0, h: 0 }, framed = false;
+        var st = { pos: 0, dur: 0, playing: false, buf: false, ready: false, ended: false, w: 0, h: 0 }, framed = false, ses = 0;
         var obj = document.getElementById('avplayer');
         return { kind: 'tizen', full: true,
           play: function (u, at) {
             try { av.stop(); av.close(); } catch (e) {}
             st = { pos: at || 0, dur: 0, playing: false, buf: true, ready: false, ended: false, w: 0, h: 0 }; framed = false;
             if (obj) obj.style.display = 'block';
+            var me = ++ses, mine = function () { return me === ses; };          // late answers from an earlier stream are ignored
             av.open(u);
+            try { av.setBufferingParam('PLAYER_BUFFER_FOR_PLAY', 'PLAYER_BUFFER_SIZE_IN_SECOND', 4); } catch (e) {}
             try { av.setStreamingProperty('SET_MODE_4K', 'TRUE'); } catch (e) {}
             av.setDisplayRect(0, 0, 1920, 1080);
             try { av.setDisplayMethod('PLAYER_DISPLAY_MODE_LETTER_BOX'); } catch (e) {}
             av.setListener({
-              onbufferingstart: function () { st.buf = true; dlog('avplay buffering'); },
-              onbufferingprogress: function (p) { if (p % 25 === 0) dlog('avplay buffer ' + p + '%'); },
-              onbufferingcomplete: function () { st.buf = false; dlog('avplay buffered'); },
-              oncurrentplaytime: function (ms) { st.pos = ms / 1000; st.buf = false; if (!framed && ms > 0) { framed = true; window.tvNative('frame'); } },
-              onstreamcompleted: function () { st.ended = true; st.playing = false; window.tvNative('ended'); },
-              onerror: function (e) { dlog('avplay error ' + e); NV_WHY = 'נגן הטלוויזיה נכשל: ' + e; window.tvNative('error'); },
+              onbufferingstart: function () { if (!mine()) return; st.buf = true; dlog('avplay buffering'); },
+              onbufferingprogress: function (p) { if (mine() && p % 50 === 0) dlog('avplay buffer ' + p + '%'); },
+              onbufferingcomplete: function () {
+                if (!mine()) return; st.buf = false; dlog('avplay buffered');
+                // its memory is full and it still doesn't start: it can't play this form of the film — don't wait for nothing
+                if (!st.ready) setTimeout(function () { if (mine() && !st.ready) { dlog('avplay hangs after buffering'); window.tvNative('error'); } }, 5000);
+              },
+              oncurrentplaytime: function (ms) { if (!mine()) return; st.pos = ms / 1000; st.buf = false; if (!framed && ms > 0) { framed = true; window.tvNative('frame'); } },
+              onstreamcompleted: function () { if (!mine()) return; st.ended = true; st.playing = false; window.tvNative('ended'); },
+              onerror: function (e) { if (!mine()) return; dlog('avplay error ' + e); NV_WHY = 'נגן הטלוויזיה נכשל: ' + e; window.tvNative('error'); },
               onevent: function () {}
             });
             dlog('avplay open → prepare');
             av.prepareAsync(function () {
+              if (!mine()) return;
               dlog('avplay prepared');
               try { st.dur = (av.getDuration() || 0) / 1000; } catch (e) {}
               st.ready = true;
@@ -1027,9 +1034,9 @@
                 info.forEach(function (x) { if (x.type === 'VIDEO') { var e = JSON.parse(x.extra_info || '{}'); st.w = +e.Width || 0; st.h = +e.Height || 0; } });
                 if (st.h) window.tvNative('size', st.h);
               } catch (e) {}
-            }, function (e) { dlog('avplay prepare ' + e); NV_WHY = 'נגן הטלוויזיה לא פתח: ' + (e && (e.name || e.message) || e); window.tvNative('error'); });
+            }, function (e) { if (!mine()) return; dlog('avplay prepare ' + e); NV_WHY = 'נגן הטלוויזיה לא פתח: ' + (e && (e.name || e.message) || e); window.tvNative('error'); });
           },
-          stop: function () { try { av.stop(); av.close(); } catch (e) {} st.playing = false; if (obj) obj.style.display = 'none'; },
+          stop: function () { ses++; try { av.stop(); av.close(); } catch (e) {} st.playing = false; if (obj) obj.style.display = 'none'; },
           pause: function (p) { try { if (p) av.pause(); else av.play(); st.playing = !p; } catch (e) {} },
           seek: function (t) { try { st.buf = true; av.seekTo(Math.max(0, Math.floor(t * 1000)), function () { st.buf = false; }, function () { st.buf = false; }); st.pos = t; } catch (e) {} },
           state: function () { try { var s2 = av.getState(); st.playing = s2 === 'PLAYING'; if (!st.dur) st.dur = (av.getDuration() || 0) / 1000; } catch (e) {} return st; } };
@@ -1084,6 +1091,7 @@
       if (s2.ready && !was.ready) { video.dispatchEvent(new Event('loadedmetadata')); video.dispatchEvent(new Event('canplay')); }
       if (s2.playing && !was.playing) video.dispatchEvent(new Event('playing'));
       if (s2.buf && !was.buf) video.dispatchEvent(new Event('waiting'));
+      if (s2.playing && !s2.buf && s2.pos !== was.pos && nat.on && $('stage-status').textContent) status('');
       if (s2.pos !== was.pos) video.dispatchEvent(new Event('timeupdate'));
       if (s2.ended && !was.ended) video.dispatchEvent(new Event('ended'));
       was = s2;
@@ -1100,9 +1108,13 @@
   // a film from the server: straight to the TV's player (the page's player is the fall-back)
   function nativeFilm(ch, url) {
     nat.pending = ch; nat.on = false; nat.ch = ch;
+    clearTimeout(stallT);                                        // the film has its own watch (jfWatch)
     killHls(); video.removeAttribute('src'); try { video.load(); } catch (e) {}
-    shimOn(); natPollOn();
-    try { NV.play(url, 0); } catch (e) { window.tvNative('error'); }
+    shimOn(); natPollOn(); ch.natOpen = false;
+    setTimeout(function () {                                      // a moment later: "carry on from" is known by then
+      if (nat.pending !== ch) return; ch.natOpen = true;
+      try { NV.play(url, ch.natAt || 0); } catch (e) { dlog('native start ' + e); window.tvNative('error'); }
+    }, 0);
   }
   window.tvNative = function (ev, v) {
     if (ev === 'frame' && nat.pending && nat.pending === current && mode === 'player') {
@@ -1110,11 +1122,12 @@
       clearTimeout(stallT);
       if (!nat.shim) { killHls(); stopActiveAudio(); video.removeAttribute('src'); try { video.load(); } catch (e) {} if (NV.full) { shimOn(); natPollOn(); } }
       natMark(true); dlog('native on ' + current.name + ' (' + NV.kind + ')');
-      if (current.jfId) jfLoadOff();
+      status(''); if (current.jfId) { jfLoadOff(); jfWorked(current); }
     } else if (ev === 'size' && (nat.on || nat.pending) && v) {
       var el = $('osd-res'); if (el) el.textContent = v >= 2000 ? '4K' : v + 'p';
     } else if (ev === 'error' || ev === 'ended' || ev === 'stopped') {
       if (ev === 'ended' && nat.shim) return;                       // a film that ended: the page's own "ended" handling runs
+      if (ev === 'error' && current && current.jfId && (nat.on || nat.pending)) { filmNext(current, 'error'); return; }
       var ch = current; if (ch) nat.tried[ch.key] = Date.now();
       var was = nat.on || nat.pending;
       if (!was) return;
@@ -1122,13 +1135,7 @@
       nat.on = false; nat.pending = null; try { NV.stop(); } catch (e) {} shimOff(); natMark(false); clearInterval(natPoll);
       if (ch && mode === 'player' && ev !== 'stopped') {
         dlog('native failed → page player');
-        if (film) {
-          jfNoNative[ch.jfId] = 1; jfLoad('עובר לנגן הרגיל…');
-          jfStream(ch.jfId, ch.jfSess, jfCaps().hevc, { a: ch.jfA, s: ch.jfS }).then(function (st) {
-            var c2 = Object.assign({}, ch, { jfNative: false, jfDirect: jfCaps().hevc, sources: [st.url] }); current = null; play(c2, [c2], false); if (at > 2) seekWhenReady(c2, at);
-          }).catch(function () { jfLoadOff(); toast('הסרט לא נפתח'); });
-        }
-        else { current = null; play(ch, currentList, false); }
+        if (!film) { current = null; play(ch, currentList, false); }
       }
     }
   };
@@ -3242,6 +3249,7 @@
     save('tv.vodpos', m);
   }
   function seekWhenReady(ch, t) {
+    if (nat.pending === ch && ch.jfNative && !ch.natOpen) { ch.natAt = t; return; }
     var go = function () {
       video.removeEventListener('loadedmetadata', go);
       if (current !== ch) return;
@@ -3631,7 +3639,59 @@
     var g = (it && it.jf && it.jf.genres) || [];
     return g.some(function (n) { return /^(animation|family|kids|children)$/i.test(n); });
   }
+  // The ways a film can reach the TV's own player, the quickest first:
+  //   file   – the film's own file, as it is: the server prepares nothing, starts at once, moves at once
+  //   repack – same picture, the server only changes the box and the sound (sound the TV can't play, other language)
+  //   conv   – the server converts it to H.264
+  // What didn't work on this TV (while a later way did) is remembered and skipped the next time.
+  function isNat(d) { return d === 'native' || d === 'repack'; }
+  function jfWayKey(how, src) { return how + '|' + (how === 'file' ? src.box + '|' : '') + src.v + '|' + (how === 'file' ? src.a : ''); }
+  function jfSrc(st) {
+    var all = st.streams || [], v = all.filter(function (x) { return x.Type === 'Video'; })[0] || {}, au = all.filter(function (x) { return x.Type === 'Audio'; });
+    var a = au.filter(function (x) { return x.Index === st.a; })[0] || au[0] || {};
+    var box = /mkv|matroska/i.test(st.box) ? 'mkv' : /mp4|m4v|mov/i.test(st.box) ? 'mp4' : /^(mpeg)?ts$/i.test(st.box || '') ? 'ts' : '';
+    return { box: box, v: (v.Codec || '').toLowerCase() + (v.BitDepth > 8 ? '10' : ''), a: (a.Codec || '').toLowerCase(), first: !au[0] || a.Index === au[0].Index, none: !au.length };
+  }
   function jfStream2(id, sess, direct, br, want) {
+    return jfStream2a(id, sess, direct, br, want).then(function (st) {
+      st.direct = direct; st.how = isNat(direct) ? 'repack' : 'conv';
+      if (!isNat(direct) || !st.streams) return st;
+      var src = st.src = jfSrc(st), bad = load('tv.jf.ways', {}) || {};
+      Object.keys(bad).forEach(function (k) { if (Date.now() - bad[k] > 14 * 864e5) delete bad[k]; });      // give it another chance after two weeks
+      var sound = src.none || (NV && NV.kind === 'android' ? /^(aac|ac3|eac3|mp3|flac|opus|vorbis)$/ : /^(aac|ac3|eac3|mp3)$/).test(src.a);
+      var why = !src.box ? 'box ' + st.box : !/^(h264|hevc|hevc10)$/.test(src.v) ? 'picture ' + src.v : !sound ? 'sound ' + src.a : !src.first ? 'other language' :
+        st.s >= 0 && !st.sub ? 'picture subtitles' : st.rate > br / 0.7 * 0.9 ? 'line too slow for ' + Math.round(st.rate / 1e6) + 'Mb/s' : bad[jfWayKey('file', src)] ? 'failed here before' : '';
+      if (direct === 'native' && !why) {
+        st.how = 'file'; st.url = jf.s + '/Videos/' + id + '/stream.' + src.box + '?static=true&mediaSourceId=' + (st.ms || id) + '&playSessionId=' + st.sess + '&api_key=' + jf.t + '&ApiKey=' + jf.t;
+      } else if (bad[jfWayKey('repack', src)]) {
+        dlog('jf way: converting (repack failed here before)');
+        return jfStream2a(id, st.sess, false, br, { a: st.a, s: st.s }).then(function (c) { c.direct = false; c.how = 'conv'; c.src = src; c.heb = st.heb; return c; });
+      }
+      dlog('jf way: ' + st.how + ' · ' + src.box + ' ' + src.v + ' ' + src.a + ' ' + Math.round(st.rate / 1e6) + 'Mb/s' + (st.how === 'file' ? '' : ' · not the file: ' + (why || 'asked')));
+      return st;
+    });
+  }
+  function jfWorked(ch) {
+    if (!ch.jfFailed || !ch.jfFailed.length) return;
+    var bad = load('tv.jf.ways', {}) || {}; ch.jfFailed.forEach(function (k) { bad[k] = Date.now(); }); save('tv.jf.ways', bad); ch.jfFailed = null;
+  }
+  // this way didn't work in the TV's player: the next one, from the same moment of the film
+  function filmNext(ch, why) {
+    if (ch.jfMoving) return; ch.jfMoving = true;
+    var at = Math.max(video.currentTime || 0, nat.on ? 0 : ch.natAt || 0), how = ch.jfHow || 'repack';
+    dlog('film: ' + how + ' failed (' + why + ')');
+    var failed = (ch.jfFailed || []).concat(ch.jfSrc && how !== 'conv' ? [jfWayKey(how, ch.jfSrc)] : []);
+    nat.on = false; nat.pending = null; try { if (NV) NV.stop(); } catch (e) {} shimOff(); natMark(false); clearInterval(natPoll);
+    var page = how === 'conv', d = how === 'file' ? 'repack' : page ? jfCaps().hevc : false;
+    if (page) jfNoNative[ch.jfId] = 1;
+    jfLoad('מנסה דרך אחרת לפתוח את הסרט…');
+    jfStream(ch.jfId, ch.jfSess, d, { a: ch.jfA, s: ch.jfS }).then(function (st) {
+      if (current !== ch) return;
+      var c2 = Object.assign({}, ch, { jfMoving: false, natAt: 0, jfNative: !page, lgWeb: page && isWebOS, jfDirect: page ? d : st.direct, jfHow: st.how, jfFailed: failed, sources: [st.url], jfSub: st.sub || ch.jfSub });
+      play(c2, [c2], false); if (at > 2) seekWhenReady(c2, at);
+    }).catch(function () { jfLoadOff(); toast('הסרט לא נפתח'); });
+  }
+  function jfStream2a(id, sess, direct, br, want) {
     want = want || {};
     return jfStream3(id, sess, direct, br, want.a != null ? want.a : null, want.s != null && want.s >= 0 ? want.s : null).then(function (st) {
       st.id = id;
@@ -3666,15 +3726,15 @@
   function jfStream3(id, sess, direct, br, aIdx, sIdx) {
     if (sIdx != null && jfTextSubs[id] && jfTextSubs[id][sIdx]) sIdx = null;
     // the TV's own player takes the film as it is (HEVC/4K, surround sound): the server only repacks it, fast
-    var c = direct === 'native' ? { hevc: true, ac3: true, eac3: true } : jfCaps(), hevc = direct && c.hevc, aud = 'aac,mp3' + (c.ac3 ? ',ac3' : '') + (c.eac3 ? ',eac3' : '');
+    var c = isNat(direct) ? { hevc: true, ac3: true, eac3: true } : jfCaps(), hevc = direct && c.hevc, aud = 'aac,mp3' + (c.ac3 ? ',ac3' : '') + (c.eac3 ? ',eac3' : '');
     var prof = { Name: 'Hila TV', MaxStreamingBitrate: br, MaxStaticBitrate: br, MusicStreamingTranscodingBitrate: 384000,
       DirectPlayProfiles: [], ContainerProfiles: [], ResponseProfiles: [],
       CodecProfiles: [{ Type: 'Video', Codec: 'h264', Conditions: [
         { Condition: 'LessThanEqual', Property: 'VideoBitDepth', Value: '8', IsRequired: true },
         { Condition: 'EqualsAny', Property: 'VideoProfile', Value: 'high|main|baseline|constrained baseline', IsRequired: true },
         { Condition: 'LessThanEqual', Property: 'VideoLevel', Value: '51', IsRequired: false }] }],
-      TranscodingProfiles: [{ Container: hevc ? 'mp4' : 'ts', Type: 'Video', VideoCodec: hevc ? 'hevc,h264' : 'h264', AudioCodec: aud, Context: 'Streaming', Protocol: 'hls',
-        MaxAudioChannels: direct === 'native' ? '8' : (c.ac3 || c.eac3) ? '6' : '2', MinSegments: '1', BreakOnNonKeyFrames: true }],
+      TranscodingProfiles: [{ Container: hevc && !(isNat(direct) && (isTizen || isTizenUA || isWebOS)) ? 'mp4' : 'ts', Type: 'Video', VideoCodec: hevc ? 'hevc,h264' : 'h264', AudioCodec: aud, Context: 'Streaming', Protocol: 'hls',
+        MaxAudioChannels: isNat(direct) ? '6' : (c.ac3 || c.eac3) ? '6' : '2', MinSegments: '1', BreakOnNonKeyFrames: true }],
       SubtitleProfiles: [{ Format: 'vtt', Method: 'External' }, { Format: 'srt', Method: 'External' }, { Format: 'ass', Method: 'Encode' }, { Format: 'pgssub', Method: 'Encode' }] };
     return jfReq('POST', '/Items/' + id + '/PlaybackInfo?UserId=' + jf.u + '&IsPlayback=true&AutoOpenLiveStream=true&MaxStreamingBitrate=' + br + '&EnableDirectPlay=false&EnableDirectStream=false&EnableTranscoding=true&AllowVideoStreamCopy=true&AllowAudioStreamCopy=true' + (aIdx != null ? '&AudioStreamIndex=' + aIdx : '') + (sIdx != null ? '&SubtitleStreamIndex=' + sIdx : ''),
       { DeviceProfile: prof, UserId: jf.u, MaxStreamingBitrate: br, PlaySessionId: sess, AudioStreamIndex: aIdx != null ? aIdx : undefined, SubtitleStreamIndex: sIdx != null ? sIdx : undefined }).then(function (r) {
@@ -3683,10 +3743,10 @@
         if (!ms || !ms.TranscodingUrl) throw { code: 'NoUrl' };
         var u = ms.TranscodingUrl; if (u.charAt(0) === '/') u = jf.s + u;
         var tr = /TranscodeReasons=([^&]+)/.exec(u), vc = /VideoCodec=([^&]+)/.exec(u), cp = /AllowVideoStreamCopy=([^&]+)/i.exec(u);
-        dlog('jf: ' + (direct === 'native' ? 'TV player' : direct ? 'page, hevc ok' : 'page, h264') + ' · ' + Math.round(br / 1e6) + 'Mb/s · video ' + (vc ? decodeURIComponent(vc[1]) : '?') +
+        dlog('jf: ' + (isNat(direct) ? 'TV player' : direct ? 'page, hevc ok' : 'page, h264') + ' · ' + Math.round(br / 1e6) + 'Mb/s · video ' + (vc ? decodeURIComponent(vc[1]) : '?') +
           ' · ' + (tr ? 'converting: ' + decodeURIComponent(tr[1]) : 'no conversion'));
         if (u.indexOf('api_key=') < 0 && u.indexOf('ApiKey=') < 0) u += (u.indexOf('?') < 0 ? '?' : '&') + 'ApiKey=' + jf.t + '&api_key=' + jf.t;
-        return { url: u, sess: r.PlaySessionId || sess, streams: ms.MediaStreams || [], ms: ms.Id || id };
+        return { url: u, sess: r.PlaySessionId || sess, streams: ms.MediaStreams || [], ms: ms.Id || id, box: ms.Container || '', rate: ms.Bitrate || 0 };
       }).catch(function (e) {
         dlog('jf PlaybackInfo: ' + (e && (e.code || e.status)));
         if (e && e.code && e.code !== 'NoUrl') throw e;                       // the server refused (e.g. not allowed to play): say so
@@ -3712,9 +3772,28 @@
       for (var i = 0; i < ls.length; i++) if (ls[i].indexOf('-->') > 0) { k = i; break; }
       if (k < 0) return;
       var tt = ls[k].split('-->'), text = ls.slice(k + 1).join('\n').replace(/<[^>]+>/g, '').replace(/\{\\[^}]*\}/g, '').trim();
+      text = text.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '');      // stray direction marks inside the file
       if (text) out.push({ a: vttTime(tt[0]), b: vttTime(tt[1].trim().split(/\s+/)[0]), t: text });
     });
-    return out;
+    return subsUnflip(out);
+  }
+  // Many Hebrew subtitle files were written for old players: the punctuation typed at the wrong end of the line
+  // (".שלום" , "?מה זה -"). If that's how most of the file is, every line is put right. A normal file isn't touched.
+  function subsUnflip(cues) {
+    var HE = /[\u0590-\u05ff]/, flipped = 0, normal = 0;
+    cues.forEach(function (c) { c.t.split('\n').forEach(function (l) {
+      l = l.trim(); if (!HE.test(l)) return;
+      if (/^[?!,:;]|^\.(?!\.)/.test(l) || /[^-]\s?-$/.test(l)) flipped++;
+      if (/[?!,:;.]$/.test(l) || /^-/.test(l)) normal++;
+    }); });
+    if (flipped <= normal) return cues;
+    var rev = function (x) { return x.split('').reverse().join(''); };
+    cues.forEach(function (c) { c.t = c.t.split('\n').map(function (l) {
+      if (!HE.test(l)) return l;
+      var m = /^([\s.,?!:;"\-\u2026]*)([\s\S]*?)([\s.,?!:;"\-\u2026]*)$/.exec(l);
+      return (rev(m[3]) + m[2] + rev(m[1])).trim();
+    }).join('\n'); });
+    return cues;
   }
   function jfSubs() {
     var ch = current;
@@ -3726,9 +3805,11 @@
     x.onload = function () { if (x.status === 200 && current && current.jfSub === sub) subCues = parseSubs(x.responseText); };
     x.send();
   }
+  window.tvSubsTest = function (vtt) { subShown = null; subPaint(parseSubs(vtt)[0].t); return [].slice.call(document.querySelectorAll('#subs span')); };   // for the tests
   function subPaint(t) {
     if (t === subShown) return; subShown = t;
-    var el = $('subs'); el.innerHTML = t ? t.split('\n').map(function (l) { return '<span>' + esc(l) + '</span>'; }).join('<br>') : '';
+    var el = $('subs'); el.innerHTML = t ? '<div class="sb">' + t.split('\n').map(function (l) {
+      return '<div dir="' + (/[\u0590-\u05ff\u0600-\u06ff]/.test(l) ? 'rtl' : 'ltr') + '"><span>' + esc(l) + '</span></div>'; }).join('') + '</div>' : '';
   }
   setInterval(function () {
     var ch = current;
@@ -3830,9 +3911,9 @@
     }
     var at = video.currentTime || 0;
     toast(ci === 0 ? 'שמע: ' + o.n : o.v < 0 ? 'כתוביות כבויות' : 'כתוביות: ' + o.n); jfLoad('מחליף…');
-    jfSpeed().then(function (br) { return jfStream2(ch.jfId, ch.jfSess, ch.jfDirect, Math.round(br), want); }).then(function (st) {
+    jfSpeed().then(function (br) { return jfStream2(ch.jfId, ch.jfSess, ch.jfDirect === 'repack' ? 'native' : ch.jfDirect, Math.round(br), want); }).then(function (st) {
       if (current !== ch) return;
-      var ch2 = Object.assign({}, ch, { sources: [st.url], jfA: want.a, jfS: want.s, jfSub: st.sub || null, jfSubBurn: want.s >= 0 && !st.sub });
+      var ch2 = Object.assign({}, ch, { natAt: 0, jfDirect: ch.jfNative ? st.direct : ch.jfDirect, jfHow: st.how, jfSrc: st.src || ch.jfSrc, sources: [st.url], jfA: want.a, jfS: want.s, jfSub: st.sub || null, jfSubBurn: want.s >= 0 && !st.sub });
       play(ch2, [ch2], false); if (at > 2) seekWhenReady(ch2, at);
     }).catch(function () { jfLoadOff(); toast('השרת לא הצליח להחליף'); });
   }
@@ -3852,7 +3933,7 @@
   setInterval(function () {
     if (!jfL.on) return;
     var playing = mode === 'player' && current && current.jfId && !video.paused && video.readyState >= 3 && video.currentTime > 0.3;
-    if (playing && Math.abs(video.currentTime - (jfL.ct || 0)) > 0.2) { jfL.ct = 0; jfLoadOff(); return; }
+    if (playing && Math.abs(video.currentTime - (jfL.ct || 0)) > 0.2) { jfL.ct = 0; jfLoadOff(); jfWorked(current); return; }
     jfL.ct = video.currentTime;
     var waiting = vodBusy || !$('vod-ask').classList.contains('hidden') || (mode === 'player' && current && current.jfId);
     if (!waiting) { jfLoadOff(); return; }                                  // cancelled (back) or another channel
@@ -3869,7 +3950,7 @@
     vodBusy = true; jfL.title = name; jfL.ct = 0; jfLoad('בודק את מהירות החיבור לשרת…');
     jfStream(id, sess, direct, { it: it }).then(function (st) {
       vodBusy = false;
-      var ch = { key: 'jf:' + jf.u + ':' + id, jfNative: nativeOk, jfIt: it, fromMain: fromMain, jfSub: st.sub || null, jfAudio: st.audio || [], jfSubs: st.subs || [], jfA: st.a, jfS: st.s, jfMs: st.ms, jfId: id, jfSess: st.sess, jfDirect: direct, name: name, logo: it.img, cats: [], sources: [st.url], quality: '', flags: [], num: '', vod: true, prog: vodProg ? vodProg.t : 'VOD' };
+      var ch = { key: 'jf:' + jf.u + ':' + id, jfNative: nativeOk, jfIt: it, fromMain: fromMain, jfSub: st.sub || null, jfAudio: st.audio || [], jfSubs: st.subs || [], jfA: st.a, jfS: st.s, jfMs: st.ms, jfHow: st.how, jfSrc: st.src, jfId: id, jfSess: st.sess, jfDirect: nativeOk ? st.direct : direct, name: name, logo: it.img, cats: [], sources: [st.url], quality: '', flags: [], num: '', vod: true, prog: vodProg ? vodProg.t : 'VOD' };
       var saved = vodPos()[ch.key];
       if (!saved && it.jf.pos > 20) saved = { t: Math.floor(it.jf.pos), d: 0 };          // stopped elsewhere (another Jellyfin app)
       if (st.heb) toast('🔊 מדובב לעברית'); else if (st.s >= 0) toast('💬 כתוביות בעברית');
@@ -3913,7 +3994,8 @@
   }
   // the original picture didn't work on this TV: converted from here on, same moment of the film
   function jfConvert(why, remember) {
-    var ch = current; if (!ch || !ch.jfId || !ch.jfDirect) return false;
+    var ch = current; if (ch && ch.jfId && ch.jfNative && why !== 'chosen') { filmNext(ch, why); return true; }
+    if (!ch || !ch.jfId || !ch.jfDirect) return false;
     dlog('jf convert: ' + why + ' (t=' + Math.round(video.currentTime || 0) + ' rs=' + video.readyState + ')');
     if (remember) { var m = load('tv.jf.caps', {}) || {}; m.nohevc = true; save('tv.jf.caps', m); }
     var at = video.currentTime || 0;
@@ -3921,13 +4003,22 @@
     ch.jfDirect = false;
     jfStream(ch.jfId, ch.jfSess, false).then(function (st) {
       if (current !== ch) return;
-      var ch2 = Object.assign({}, ch, { jfDirect: false, jfNative: false, lgWeb: isWebOS, sources: [st.url] });
+      var ch2 = Object.assign({}, ch, { natAt: 0, jfDirect: false, jfHow: 'conv', jfNative: ch.jfNative && why === 'chosen', lgWeb: isWebOS && !ch.jfNative, sources: [st.url] });
       play(ch2, [ch2], false); if (at > 2) seekWhenReady(ch2, at);
     }).catch(function () { toast('השרת לא הצליח להמיר את הסרט'); });
     return true;
   }
   function jfOriginal() {
     var ch = current; if (!ch || !ch.jfId || ch.jfDirect) return;
+    if (ch.jfNative) {                                                    // the viewer asks for the original: everything is tried again
+      save('tv.jf.ways', {}); var at1 = video.currentTime || 0; toast('מנגן את הקובץ המקורי'); jfLoad('פותח את הקובץ המקורי…');
+      jfStream(ch.jfId, ch.jfSess, 'native', { a: ch.jfA, s: ch.jfS }).then(function (st) {
+        if (current !== ch) return;
+        var c1 = Object.assign({}, ch, { natAt: 0, jfDirect: st.direct, jfHow: st.how, jfSrc: st.src, sources: [st.url], jfSub: st.sub || ch.jfSub });
+        play(c1, [c1], false); if (at1 > 2) seekWhenReady(c1, at1);
+      }).catch(function () { jfLoadOff(); });
+      return;
+    }
     var m = load('tv.jf.caps', {}) || {}; delete m.nohevc; save('tv.jf.caps', m);
     if (!jfCaps().hevc) { toast('הטלוויזיה הזו לא מנגנת את הקובץ המקורי'); return; }
     var at = video.currentTime || 0; toast('מנגן את הקובץ המקורי');
@@ -3951,25 +4042,18 @@
     if (jfWatch.ch !== ch) { jfWatch = { ch: ch, t: ct, at: now, low: jfWatch.ch && jfWatch.ch.jfId === ch.jfId ? jfWatch.low : 0 }; return; }
     if (video.paused && video.readyState >= 3) { jfWatch.at = now; return; }    // paused by the viewer
     if (Math.abs(ct - jfWatch.t) > 0.5) { jfWatch.t = ct; jfWatch.at = now; return; }
-    if (now - jfWatch.at < (ch.jfNative ? 60000 : ch.jfDirect ? 25000 : 40000)) return;
+    if (ch.jfMoving) { jfWatch.at = now; return; }
+    var limit = !ch.jfNative ? (ch.jfDirect ? 25000 : 40000) : nat.on || ct > 1 && !nat.pending ? 60000 : ch.jfHow === 'file' ? 20000 : ch.jfHow === 'conv' ? 45000 : 35000;
+    if (now - jfWatch.at < limit) return;
     jfWatch.at = now;
-    if (ch.jfNative && !ch.jfNativeConv) {
-      dlog('TV player stuck → converted stream in the TV player'); jfLoad('מכין גרסה מומרת לנגן הטלוויזיה…');
-      var at0 = video.currentTime || 0;
-      jfStream(ch.jfId, ch.jfSess, false, { a: ch.jfA, s: ch.jfS }).then(function (st) {
-        if (current !== ch) return;
-        var c2 = Object.assign({}, ch, { jfDirect: false, jfNativeConv: true, sources: [st.url] }); play(c2, [c2], false); if (at0 > 2) seekWhenReady(c2, at0);
-      }).catch(function () {});
-      return;
-    }
-    if (ch.jfNative) { window.tvNative('error'); return; }
+    if (ch.jfNative) { filmNext(ch, 'stuck'); return; }
     if (ch.jfDirect) { jfConvert('stuck', false); return; }
     if (jfWatch.low >= 2) return;
     jfWatch.low++; jfBps = Math.max(2e6, (jfBps || 20e6) / 2.5); jfBpsAt = Date.now();
     dlog('jf stuck → ' + Math.round(jfBps / 1e6) + ' Mb/s');
     toast('החיבור לשרת איטי — עובר לאיכות נמוכה יותר'); jfLoad('החיבור איטי — מכין איכות נמוכה יותר…');
     var at = ct;
-    jfStream2(ch.jfId, ch.jfSess, false, Math.round(jfBps)).then(function (st) {
+    jfStream2(ch.jfId, ch.jfSess, false, Math.round(jfBps), { a: ch.jfA, s: ch.jfS }).then(function (st) {
       if (current !== ch) return;
       var ch2 = Object.assign({}, ch, { jfDirect: false, sources: [st.url] });
       play(ch2, [ch2], false); if (at > 2) seekWhenReady(ch2, at);

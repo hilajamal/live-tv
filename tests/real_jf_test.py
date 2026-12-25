@@ -21,7 +21,7 @@ def probe(url):
 async def session(p, kind):
     b = await p.chromium.launch(channel='chrome', args=['--autoplay-policy=no-user-gesture-required'])
     ctx = await b.new_context(viewport={'width': 1920, 'height': 1080}, **({'user_agent': UA} if kind == 'tizen' else {}))
-    await ctx.add_init_script(CREDS + (TIZEN if kind == 'tizen' else ''))
+    await ctx.add_init_script(CREDS + (TIZEN + "window.__avFail='.';" if kind == 'tizen' else ''))
     pg = await ctx.new_page(); seen = []
     async def route(r):
         u = r.request.url
@@ -53,17 +53,21 @@ async def main():
                 b, pg, seen = await session(p, kind); print(' [' + kind + ']')
                 t = await open_film(pg, f['name'])
                 if kind == 'tizen':
-                    url = None
-                    for _ in range(60):
-                        o = [x[5:] for x in await pg.evaluate("window.__av||[]") if x.startswith('open ')]
-                        if o: url = o[-1]; break
+                    # the TV player refuses every way, so the app goes through all of them; each address is then really fetched
+                    way = lambda u: 'file' if 'static=true' in u else 'repack' if 'hevc' in u.lower() else 'conv'
+                    urls = {}
+                    for _ in range(100):
+                        for x in await pg.evaluate("window.__av||[]"):
+                            if x.startswith('open '): urls.setdefault(way(x), x[5:])
+                        if 'conv' in urls: break
                         await pg.wait_for_timeout(300)
-                    check('the app gives the TV player an address', bool(url), '%.1fs' % (time.time() - t))
-                    if url:
-                        sec, st, err = await asyncio.to_thread(probe, url); v = next((x for x in st if x['codec_type'] == 'video'), {})
-                        a = next((x for x in st if x['codec_type'] == 'audio'), {})
-                        check('the server delivers it', bool(v), '%ss %s %s' % (sec, v, a) if v else err); check('within 15 s', sec < 15, sec)
-                        check('picture untouched (HEVC stays HEVC)', v.get('codec_name') == ('hevc' if 'HEVC' in f['name'] else 'h264'), v.get('codec_name'))
+                    check('ways the app offers: ' + ', '.join(urls), ('file' in urls) == ('Alpha' not in f['name']) and 'repack' in urls and 'conv' in urls)
+                    for w, url in urls.items():
+                        sec, st, err = await asyncio.to_thread(probe, url); v = next((x for x in st if x['codec_type'] == 'video'), {}); a = next((x for x in st if x['codec_type'] == 'audio'), {})
+                        check(w + ': the server delivers it', bool(v), '%ss %s %s' % (sec, v, a) if v else err)
+                        check(w + ': fast enough', sec < {'file': 3, 'repack': 15, 'conv': 60}[w], sec)
+                        if w != 'conv': check(w + ': picture untouched', v.get('codec_name') == ('hevc' if 'HEVC' in f['name'] else 'h264'), v.get('codec_name'))
+                        else: check('conv: 8-bit H.264', v.get('codec_name') == 'h264' and v.get('pix_fmt') in ('yuv420p', 'yuvj420p'), v.get('pix_fmt'))
                 else:
                     ok = False
                     for _ in range(180):
@@ -73,16 +77,21 @@ async def main():
                     if seen:
                         sec, st, err = await asyncio.to_thread(probe, seen[-1]); v = next((x for x in st if x['codec_type'] == 'video'), {})
                         check('8-bit picture', v.get('pix_fmt') in ('yuv420p', 'yuvj420p'), v or err)
-                # wherever it plays: subtitles
+                if kind == 'tizen': await pg.screenshot(path='real_%s_%s.png' % (kind, f['id'][:6]))
+                if kind == 'tizen':
+                    for l in await log(pg): print('      ' + l)
+                    await b.close(); continue
+                # subtitles from the server, on the film
                 sub = ''
                 for _ in range(24):
                     sub = await pg.evaluate("document.getElementById('subs').textContent")
                     if sub: break
                     await pg.wait_for_timeout(500)
                 check('Hebrew subtitles drawn by the app', 'שלום' in sub, sub)
-                if sub: check('right-to-left, on the right', await pg.evaluate("(()=>{const s=document.querySelector('#subs span');if(!s)return false;const r=s.getBoundingClientRect();return getComputedStyle(s).direction==='rtl'&&Math.abs(r.right-(innerWidth-120))<30})()"))
+                if sub: check('right-to-left, centred', await pg.evaluate("(()=>{const s=document.querySelector('#subs span');if(!s)return false;const r=s.getBoundingClientRect();return getComputedStyle(s).direction==='rtl'&&Math.abs((r.left+r.right)/2-innerWidth/2)<40})()"))
                 await pg.screenshot(path='real_%s_%s.png' % (kind, f['id'][:6]))
                 for l in await log(pg): print('      ' + l)
                 await b.close()
+    if not J['items']: fails.append('no films')
     print('\nREALJF', 'PASS' if not fails else 'FAIL: ' + ', '.join(fails)); sys.exit(1 if fails else 0)
 asyncio.run(main())

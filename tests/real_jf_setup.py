@@ -23,11 +23,14 @@ req('POST', '/Startup/User', {'Name': 'ci', 'Password': 'ci-throwaway'})
 req('POST', '/Startup/RemoteAccess', {'EnableRemoteAccess': True, 'EnableAutomaticPortMapping': False})
 req('POST', '/Startup/Complete')
 a = req('POST', '/Users/AuthenticateByName', {'Username': 'ci', 'Pw': 'ci-throwaway'}); tok, uid = a['AccessToken'], a['User']['Id']
-req('POST', '/Library/VirtualFolders?' + urllib.parse.urlencode({'name': 'Movies', 'collectionType': 'movies', 'refreshLibrary': 'true', 'paths': '/media/movies'}), {'LibraryOptions': {}}, tok)
+req('POST', '/Library/VirtualFolders?' + urllib.parse.urlencode({'name': 'Movies', 'collectionType': 'movies', 'refreshLibrary': 'true', 'paths': '/media/movies'}), {'LibraryOptions': {'Enabled': True, 'PathInfos': [{'Path': '/media/movies'}]}}, tok)
+print('libraries:', [(v['Name'], v.get('Locations')) for v in req('GET', '/Library/VirtualFolders', tok=tok)])
+req('POST', '/Library/Refresh', tok=tok)
 items = []
-for _ in range(60):
+for _ in range(90):
     items = req('GET', '/Users/%s/Items?Recursive=true&IncludeItemTypes=Movie&Fields=MediaStreams' % uid, tok=tok)['Items']
     if len(items) >= 3 and all(i.get('MediaStreams') for i in items): break
     time.sleep(2)
 for i in items: print(i['Name'], [(s['Type'], s.get('Codec'), s.get('Channels') or s.get('BitDepth'), s.get('Language')) for s in i.get('MediaStreams', [])])
+if len(items) < 3: raise SystemExit('the server found %d of the 3 test films' % len(items))
 json.dump({'s': B, 't': tok, 'u': uid, 'n': 'ci', 'sn': 'CI', 'items': [{'id': i['Id'], 'name': i['Name']} for i in items]}, open('real_jf.json', 'w'))

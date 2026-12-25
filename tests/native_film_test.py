@@ -9,7 +9,8 @@ SRV = 'http://127.0.0.1:8099/jf'
 CREDS = "localStorage.setItem('tv.jf', JSON.stringify({s:'%s',t:'TOK1',u:'U1',n:'Hila',sn:'Omri'}));" % SRV
 TIZEN = """window.__av=[];(function(){var L={},st='NONE',ms=0,t=null,url='';
 window.webapis={avplay:{open:function(u){url=u;__av.push('open '+u);st='IDLE'},setStreamingProperty:function(){},setDisplayRect:function(){},setDisplayMethod:function(){},
- setListener:function(l){L=l},prepareAsync:function(ok,err){setTimeout(function(){if(window.__avFail&&url.indexOf(window.__avFail)>=0){err('PLAYER_ERROR_INVALID_URI');return}st='READY';ok()},200)},
+ setListener:function(l){L=l},prepareAsync:function(ok,err){setTimeout(function(){if(window.__avHang&&new RegExp(window.__avHang).test(url)){L.onbufferingstart&&L.onbufferingstart();L.onbufferingcomplete&&L.onbufferingcomplete();return}
+ if(window.__avFail&&new RegExp(window.__avFail).test(url)){err('PLAYER_ERROR_INVALID_URI');return}st='READY';ok()},200)},
  play:function(){st='PLAYING';__av.push('play');clearInterval(t);t=setInterval(function(){if(st==='PLAYING'){ms+=250;L.oncurrentplaytime&&L.oncurrentplaytime(ms)}},250)},
  pause:function(){st='PAUSED';__av.push('pause')},seekTo:function(m,ok){ms=m;__av.push('seek '+Math.round(m/1000));ok&&ok()},getState:function(){return st},
  getDuration:function(){return 180000},getCurrentTime:function(){return ms},stop:function(){st='IDLE';clearInterval(t);__av.push('stop')},close:function(){st='NONE'},
@@ -17,11 +18,21 @@ window.webapis={avplay:{open:function(u){url=u;__av.push('open '+u);st='IDLE'},s
 ANDROID = """window.__av=[];(function(){var s={pos:0,dur:0,playing:false,ready:false,buf:true,want:true,w:0,h:0},t=null;
 window.AndroidApp={nAvail:()=>true,canBackground:()=>false,setPlaying:()=>{},nativeVer:()=>3,
  nPlay:(u)=>AndroidApp.nPlayAt(u,0),
- nPlayAt:(u,at)=>{__av.push('open '+u);s={pos:at||0,dur:180,playing:false,ready:false,buf:true,want:true,w:3840,h:2160};clearInterval(t);
-   setTimeout(()=>{if(window.__avFail&&u.indexOf(window.__avFail)>=0){tvNative('error');return}s.ready=true;s.buf=false;s.playing=true;__av.push('play');
+ nPlayAt:(u,at)=>{__av.push('open '+u);if(at)__av.push('seek '+Math.round(at));s={pos:at||0,dur:180,playing:false,ready:false,buf:true,want:true,w:3840,h:2160};clearInterval(t);
+   setTimeout(()=>{if(window.__avFail&&new RegExp(window.__avFail).test(u)){tvNative('error');return}s.ready=true;s.buf=false;s.playing=true;__av.push('play');
    t=setInterval(()=>{if(s.playing)s.pos+=.25},250);setTimeout(()=>tvNative('frame'),250)},200)},
  nStop:()=>{__av.push('stop');clearInterval(t);s.playing=false},nPause:(p)=>{s.playing=!p;__av.push(p?'pause':'play')},nSeek:(x)=>{s.pos=x;__av.push('seek '+Math.round(x))},
  nState:()=>JSON.stringify(s)};})();"""
+async def subs_check(ev, pg):
+    out = {}
+    drawn = """(t)=>{const h=document.getElementById('subs');const c=window.tvSubsTest(t);return c.map(line=>{const s=line;const r=document.createRange();const n=s.firstChild;
+      const x=i=>{r.setStart(n,i);r.setEnd(n,i+1);const b=r.getBoundingClientRect();return (b.left+b.right)/2};const L=n.length;return {text:n.data,first:x(0),last:x(L-1),mid:(s.getBoundingClientRect().left+s.getBoundingClientRect().right)/2}})}"""
+    head = 'WEBVTT\n\n00:00:00.000 --> 01:00:00.000\n'
+    for name, txt in (('normal file', '- מה זה?\nזאת הייתה המאוחרת ביותר.'), ('file with a wrong direction mark', '\u202a- מה זה?\u202c\n\u200eזאת הייתה המאוחרת ביותר.'), ('old file with flipped punctuation', '?מה זה -\n.זאת הייתה המאוחרת ביותר')):
+        d = await ev(drawn, head + txt + '\n')
+        ok = [x['text'] for x in d] == ['- מה זה?', 'זאת הייתה המאוחרת ביותר.'] and all(x['first'] > x['last'] for x in d) and all(abs(x['mid'] - 960) < 30 for x in d)
+        out['subtitles, ' + name + ': "." and "?" at the left end, centred'] = ok or str(d)
+    return out
 async def main():
     async with async_playwright() as p:
         b = await launch(p)
@@ -48,8 +59,8 @@ async def main():
             await pg.wait_for_timeout(300)
             if await ev("document.body.classList.contains('native') && document.getElementById('video').currentTime > 1"): break
         log = await ev("__av")
-        res['film → the TV\'s own player (' + KIND + ')'] = await ev("document.body.classList.contains('native')") and any(x.startswith('open ') and 'master.m3u8' in x for x in log)
-        res['asked the server for the film as it is (HEVC allowed, repacked)'] = any('hevc' in x for x in log if x.startswith('open '))
+        res['film → the TV\'s own player (' + KIND + ')'] = await ev("document.body.classList.contains('native')") and any(x.startswith('open ') for x in log)
+        res['the film\'s own file, nothing prepared by the server'] = 'stream.mkv?static=true' in next((x for x in log if x.startswith('open ')), '')
         res['carry on from where you stopped → TV player jumps there'] = any(x.startswith('seek ') and int(x.split()[1]) > 30 for x in log)
         res['loading screen gone once it plays'] = await ev("document.getElementById('jfload').classList.contains('hidden')")
         res['page\'s own player idle (no double download)'] = await ev("!document.getElementById('video').getAttribute('src')")
@@ -69,16 +80,37 @@ async def main():
         for _ in range(3): await key('Escape'); await pg.wait_for_timeout(400)
         res['back → TV player stopped, page not see-through'] = (await ev("__av"))[-1] == 'stop' or 'stop' in await ev("__av.slice(-3)")
         res['back → not see-through'] = await ev("!document.body.classList.contains('native')")
-        # the TV player fails on a film → the page's player takes over by itself
-        await ev("window.__avFail='hevc'; __av.length=0")
-        await ev("document.getElementById('vod').classList.contains('hidden')") and await open_film(1)
-        if not await ev("document.body.classList.contains('player')"):
-            await key('ArrowDown'); await pg.wait_for_timeout(200); await key('Enter'); await pg.wait_for_timeout(1500)
+        # ways that don't work on this TV: the next one is tried by itself, and it is remembered
+        async def play_first():
+            if not await ev("!document.getElementById('vod').classList.contains('hidden')"):
+                await ev("document.querySelector('[data-action=jf]').click()"); await pg.wait_for_timeout(1500)
+            for _ in range(10): await key('ArrowUp'); await pg.wait_for_timeout(50)
+            await key('ArrowDown'); await pg.wait_for_timeout(200); await key('Enter'); await pg.wait_for_timeout(1000)
             if await ev("!document.getElementById('vod-ask').classList.contains('hidden')"): await key('Enter')
-        for _ in range(40):
-            await pg.wait_for_timeout(500)
-            if await ev("!document.body.classList.contains('native') && document.getElementById('video').getAttribute('src') !== null && document.getElementById('video').currentTime > 1"): break
-        res['TV player fails → page player plays the film'] = await ev("!document.body.classList.contains('native') && document.getElementById('video').currentTime > 1")
+        async def wait_for(js, n=60):
+            for _ in range(n):
+                if await ev(js): return True
+                await pg.wait_for_timeout(300)
+            return False
+        opens = lambda: ev("__av.filter(x=>x.startsWith('open ')).map(x=>/static=true/.test(x)?'file':/hevc/.test(x)?'repack':'conv')")
+        async def leave():
+            for _ in range(4):
+                if not await ev("document.body.classList.contains('player')"): break
+                await key('Escape'); await pg.wait_for_timeout(400)
+        if KIND == 'tizen': await ev("window.__avHang='static=true'; __av.length=0")       # the real Samsung case: buffers, then never starts
+        else: await ev("window.__avFail='static=true'; __av.length=0")
+        import time; t0 = time.time(); await play_first()
+        ok = await wait_for("document.body.classList.contains('native') && document.getElementById('video').currentTime > 1")
+        res['file doesn\'t start → repacked, plays (%ds)' % (time.time() - t0)] = ok and await opens() == ['file', 'repack'] and time.time() - t0 < 15
+        res['from the same moment'] = await ev("document.getElementById('video').currentTime > 30")
+        await leave(); await ev("__av.length=0"); await play_first(); await wait_for("document.body.classList.contains('native')")
+        res['next time: straight to the way that works'] = await opens() == ['repack']
+        await leave(); await ev("window.__avHang=''; window.__avFail='hevc'; __av.length=0"); await play_first(); await wait_for("document.body.classList.contains('native')")
+        res['repacked fails too → converted, still in the TV player'] = await opens() == ['repack', 'conv']
+        await leave(); await ev("window.__avFail='.'; __av.length=0"); await play_first()
+        res['TV player can\'t at all → the page player plays the film'] = await wait_for("!document.body.classList.contains('native') && document.getElementById('video').getAttribute('src') !== null && document.getElementById('video').currentTime > 1", 100)
+        # subtitles as drawn on the screen: where the full stop / question mark / dash really are
+        res.update(await subs_check(ev, pg))
         res['errors'] = errs
         for k, v in res.items(): print(k, ':', v)
         print('NATFILM', 'PASS' if all(v is True for v in res.values() if not isinstance(v, list)) and not errs else 'FAIL')
