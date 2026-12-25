@@ -847,6 +847,47 @@
   CachedLoader.prototype.getResponseHeader = function (n) { return this.inner.getResponseHeader ? this.inner.getResponseHeader(n) : null; };
   CachedLoader.prototype.getCacheAge = function () { return this.inner.getCacheAge ? this.inner.getCacheAge() : null; };
 
+  // Sport 5's 4K stream is HEVC, but its pieces (MPEG-TS) are marked as H.264: every player then tries the wrong
+  // decoder — sound, no picture. The mark is corrected on the way to the player.   returns true when it was wrong
+  function fixTsHevc(buf) {
+    var d = new Uint8Array(buf), n = d.length, pmt = -1, vid = -1, marks = [], hevc = false;
+    if (n < 376 || d[0] !== 0x47 || d[188] !== 0x47) return false;
+    for (var i = 0; i + 188 <= n; i += 188) {
+      if (d[i] !== 0x47) return false;
+      var pid = (d[i + 1] & 31) << 8 | d[i + 2], start = d[i + 1] & 64, o = i + 4 + (d[i + 3] & 32 ? d[i + 4] + 1 : 0);
+      if (!start || o > i + 180) continue;
+      if (pid === 0) { var a = o + 1 + d[o]; pmt = (d[a + 10] & 31) << 8 | d[a + 11]; }
+      else if (pid === pmt) {
+        var k = o + 1 + d[o], end = k + 3 + ((d[k + 1] & 15) << 8 | d[k + 2]) - 4, j = k + 12 + ((d[k + 10] & 15) << 8 | d[k + 11]);
+        while (j < end && j < i + 184) { if (d[j] === 0x1b) { vid = (d[j + 1] & 31) << 8 | d[j + 2]; marks.push(j); } j += 5 + ((d[j + 3] & 15) << 8 | d[j + 4]); }
+      } else if (pid === vid && !hevc) {
+        // a picture that begins with HEVC's own parts: delimiter (46 01) then VPS (40 01)
+        var vps = false, aud = false;
+        for (var b = o; b < i + 184; b++) if (!d[b] && !d[b + 1] && d[b + 2] === 1 && d[b + 4] === 1) { if (d[b + 3] === 0x40) vps = true; if (d[b + 3] === 0x46) aud = true; }
+        if (!vps) { if (!aud) return false; continue; }
+        hevc = true;
+      }
+    }
+    if (hevc) marks.forEach(function (m) { d[m] = 0x24; });
+    return hevc;
+  }
+  var tsFixed = {};                                                                   // stream address -> its mark was wrong
+  function TsLoader(cfg) { this.inner = new Hls.DefaultConfig.loader(cfg); this.stats = this.inner.stats; this.context = null; }
+  TsLoader.prototype.load = function (ctx, cfg, cb) {
+    var me = this, l = hls && ctx.frag && hls.levels && hls.levels[ctx.frag.level], src = order[srcPos], c2 = cb;
+    if (l && isHevc(l)) {
+      c2 = Object.assign({}, cb, { onSuccess: function (r, st, cx, nd) {
+        try { if (r.data && r.data.byteLength && fixTsHevc(r.data) && !tsFixed[src]) { tsFixed[src] = 1; dlog('HEVC marked as H.264: corrected'); } } catch (e) { dlog('ts ' + e); }
+        cb.onSuccess(r, st, cx, nd);
+      } });
+    }
+    me.inner.load(ctx, cfg, c2); me.context = ctx; me.stats = me.inner.stats;
+  };
+  TsLoader.prototype.abort = function () { this.inner.abort(); };
+  TsLoader.prototype.destroy = function () { this.inner.destroy(); };
+  TsLoader.prototype.getResponseHeader = CachedLoader.prototype.getResponseHeader;
+  TsLoader.prototype.getCacheAge = CachedLoader.prototype.getCacheAge;
+
   var hls = null, stallT, order = [], srcPos = 0, usedResolved = false;
   // always the best picture: start on a mid level for a fast first frame, then lock to the top level
   function topLevel(levels) {
@@ -858,7 +899,7 @@
     return top;
   }
   function applyQuality() {
-    if (!hls || !hls.levels || hls.levels.length < 2) return;
+    if (!hls || !hls.levels || hls.levels.length < 2 || hls.capTo) return;          // capTo: the top one gave no picture on this TV
     var top = topLevel(hls.levels);
     if (hls.currentLevel !== top || hls.autoLevelEnabled) hls.nextLevel = top;   // lock: never drop or switch mid-play
     hls.autoLevelCapping = -1;
@@ -889,12 +930,24 @@
   var isM3U8 = function (u) { return /\.m3u8?(\?|$)/i.test(u); };
   // hls.js (MSE) everywhere it is supported, Samsung included (that's how the stream shows reliably there); iOS uses its native player
   var hlsOK = !!(window.Hls && Hls.isSupported()) && !isIOS;
-  if (hlsOK) HLS_CFG.pLoader = CachedLoader;
+  if (hlsOK) { HLS_CFG.pLoader = CachedLoader; HLS_CFG.fLoader = TsLoader; }
 
+  var noPicSrc = load('tv.nopic', {}) || {};
+  function badSrc(u) { return noPicSrc[u] && Date.now() - noPicSrc[u] < 14 * 864e5; }
+  // this link plays without a picture here: on to the channel's next one
+  function nextLink() {
+    var u = order[srcPos]; dlog('no picture from link ' + (srcPos + 1) + '/' + order.length);
+    if (srcPos >= order.length - 1) return false;
+    noPicSrc[u] = Date.now(); save('tv.nopic', noPicSrc);
+    if (goodSrc[current.key] === u) { delete goodSrc[current.key]; save('tv.goodSrc', goodSrc); }
+    if (nat.on || nat.pending) nativeOff(false);
+    killHls(); srcPos++; trySource(); return true;
+  }
   function sourcesFor(ch) {
     var g = goodSrc[ch.key], list = ch.sources.slice();
     var i = list.indexOf(g);
     if (i > 0) { list.splice(i, 1); list.unshift(g); }
+    if (list.length > 1) list = list.filter(function (u) { return !badSrc(u); }).concat(list.filter(badSrc));       // gave no picture on this TV: last
     return list;
   }
   function finalUrl(u) { var r = resolved[u]; return r && Date.now() - r.t < RESOLVE_TTL ? r.u : null; }
@@ -1030,6 +1083,7 @@
               dlog('avplay prepared');
               try { st.dur = (av.getDuration() || 0) / 1000; } catch (e) {}
               st.ready = true;
+              if (st.at) at = st.at;
               var go = function () { try { av.play(); st.playing = true; } catch (e) { window.tvNative('error'); } };
               if (at > 1) av.seekTo(Math.floor(at * 1000), go, go); else go();
               try {
@@ -1043,7 +1097,8 @@
           pause: function (p) { try { if (p) av.pause(); else av.play(); st.playing = !p; } catch (e) {} },
           // one jump at a time: a jump asked for while another is on its way waits for it (AVPlay refuses it otherwise)
           seek: function (t) {
-            t = Math.max(1, t); st.pos = t;                                  // second 0 can't be asked for
+            t = Math.max(1, t); st.pos = t;
+            if (!st.ready) { st.at = t; return; }                                    // still opening: it will start there                                  // second 0 can't be asked for
             if (sk) { skNext = t; return; }
             var me = ses, self = this, over = false, fin = function () {
               if (over) return; over = true; if (me !== ses) return;
@@ -1073,11 +1128,11 @@
   (function () { try { var d = document.createElement('div'); d.style.cssText = 'display:flex;flex-direction:column;gap:1px;position:absolute;visibility:hidden';
     d.innerHTML = '<i></i><i></i>'; document.body.appendChild(d); var ok = d.scrollHeight === 1; d.remove(); if (!ok) document.documentElement.classList.add('nogap'); } catch (e) {} })();
   // live channels only the TV's own player can show (4K): remembered, so next time it starts there at once
-  var lgLive = load('tv.live.lg', {}) || {};          // LG: 1 = plays in the TV's own pipeline, 0 = not there either
-  var liveNat = load('tv.live.nat', {}) || {}, noShow = {};
+  var lgLive = load('tv.live.lg2', {}) || {};          // LG: 1 = plays in the TV's own pipeline, 0 = not there either
+  var liveNat = load('tv.live.nat2', {}) || {}, noShow = {};
   function liveKnown(ch) { return !!(ch && liveNat[ch.key]); }
   function liveNative(ch) {
-    if (!NV || !ch || nat.on || nat.pending || !streamUrl) return false;
+    if (!NV || !ch || nat.on || nat.pending || !streamUrl || tsFixed[order[srcPos]]) return false;      // the TV's own player can't be given a corrected stream
     dlog('live → TV player ' + ch.name);
     nat.pending = ch; nat.ch = ch; nat.since = 0;
     clearTimeout(stallT);
@@ -1154,14 +1209,14 @@
       if (!nat.shim) { killHls(); stopActiveAudio(); video.removeAttribute('src'); try { video.load(); } catch (e) {} if (NV.full) { shimOn(); natPollOn(); } }
       natMark(true); dlog('native on ' + current.name + ' (' + NV.kind + ')');
       status(''); if (current.jfId) { jfLoadOff(); jfWorked(current); }
-      else if (!liveNat[current.key]) { liveNat[current.key] = 1; save('tv.live.nat', liveNat); }
+      else if (!liveNat[current.key]) { liveNat[current.key] = 1; save('tv.live.nat2', liveNat); }
     } else if (ev === 'size' && (nat.on || nat.pending) && v) {
       var el = $('osd-res'); if (el) el.textContent = v >= 2000 ? '4K' : v + 'p';
     } else if (ev === 'error' || ev === 'ended' || ev === 'stopped') {
       if (ev === 'ended' && nat.shim) return;                       // a film that ended: the page's own "ended" handling runs
       if (ev === 'error' && current && current.jfId && (nat.on || nat.pending)) { filmNext(current, 'error'); return; }
       var ch = current; if (ch) nat.tried[ch.key] = Date.now();
-      if (ch && liveNat[ch.key] && ev === 'error') { delete liveNat[ch.key]; save('tv.live.nat', liveNat); }
+      if (ch && liveNat[ch.key] && ev === 'error') { delete liveNat[ch.key]; save('tv.live.nat2', liveNat); }
       var was = nat.on || nat.pending;
       if (!was) return;
       var at = nat.shim ? (nat.st.pos || 0) : 0, film = ch && ch.jfId;
@@ -1280,7 +1335,8 @@
       if (!hls) {
         hls = new Hls(ch.jfId ? Object.assign({}, HLS_CFG, JF_HLS) : HLS_CFG);
         hls.jfMode = !!ch.jfId;
-        hls.on(Hls.Events.ERROR, function (_, d) { if (d.fatal) { lastErr = d.details + (d.response && d.response.code ? ' ' + d.response.code : ''); dlog('hls ' + lastErr); failSource(); } });
+        hls.on(Hls.Events.ERROR, function (_, d) { if (d.fatal) {
+          if (!ch.jfId && current === ch && /IncompatibleCodecs|AddCodec/i.test(d.details || '') && order.length > 1 && nextLink()) return; lastErr = d.details + (d.response && d.response.code ? ' ' + d.response.code : ''); dlog('hls ' + lastErr); failSource(); } });
         hls.on(Hls.Events.LEVEL_SWITCHED, function () { setTimeout(applyQuality, 0); });
         hls.on(Hls.Events.MANIFEST_PARSED, function (_, d) {
           // a TV that showed no picture for an HEVC (4K) stream before: leave those versions out when others exist
@@ -1315,7 +1371,7 @@
   }
   function failSource() {
     if (!current) return;
-    if (isWebOS && !hls && !current.jfId && lgLive[current.key] === 1) { lgLive[current.key] = 0; save('tv.live.lg', lgLive); trySource(); return; }   // the TV's pipeline refused it
+    if (isWebOS && !hls && !current.jfId && lgLive[current.key] === 1) { lgLive[current.key] = 0; save('tv.live.lg2', lgLive); trySource(); return; }   // the TV's pipeline refused it
     if (current.jfDirect) { killHls(); if (jfConvert('stream error', true)) return; }
     dlog('fail ' + current.name + ' src ' + (srcPos + 1) + '/' + order.length);
     killHls();                                  // a fatal error leaves hls.js unusable — rebuild next time
@@ -1633,7 +1689,7 @@
     clearTimeout(scrubT);
     var t = scrub; scrub = null; scrubN = 0;
     if (t == null || !current) { cuPaint(); return; }
-    if (current.vod) { jumpedAt = Date.now(); jfL.ct = 0; video.currentTime = t; showTs(); cuPaint(); return; }
+    if (current.vod) { jumpedAt = Date.now(); jfL.ct = 0; if (!jumpWatch(current, t)) video.currentTime = t; showTs(); cuPaint(); return; }
     pausedAt = 0;
     var delta = (t - wallNow()) / 1000;
     if (t >= Date.now() - 15000) { if (ts) goLive(); else { var pr = video.play(); if (pr && pr.catch) pr.catch(function () {}); } }
@@ -3770,10 +3826,50 @@
     if (!ch.jfFailed || !ch.jfFailed.length) return;
     var bad = load('tv.jf.ways', {}) || {}; ch.jfFailed.forEach(function (k) { bad[k] = Date.now(); }); save('tv.jf.ways', bad); ch.jfFailed = null;
   }
+  // ---- a jump inside a film that gets stuck ----
+  // the player's own jump gets 3.5 seconds; then the film is opened again right at that moment; then, the repacked
+  // stream from there (its pieces are short, so a jump needs no reading through the file). What worked is remembered
+  var jw = null;
+  function jumpKey(ch) { return ch.jfSrc ? jfWayKey(ch.jfHow, ch.jfSrc) : ''; }
+  function jumpWatch(ch, t) {
+    if (!ch || !ch.jfNative || ch.jfHow === 'conv') { jw = null; return; }
+    var mem = load('tv.jf.jump', {}) || {}, known = mem[jumpKey(ch)] === 'stay' ? 'stay' : '', again = mem.tv === 'reopen';      // learnt once for the whole TV
+    jw = { id: ch.jfId, t: t, t0: Date.now(), at: Date.now(), step: 0, last: null, ok: 0, only: known === 'stay' };
+    if (again && NV && !isWebOS) { jw.step = 1; jumpReopen(ch); return true; }
+  }
+  function jumpReopen(ch) {
+    dlog('jump: opening again at ' + Math.round(jw.t)); jw.at = Date.now();
+    try { NV.play(ch.sources[0], Math.max(1, jw.t)); nat.st = NV.state(); } catch (e) { dlog('jump ' + e); }
+  }
+  setInterval(function () {
+    var ch = current; if (!jw) return;
+    if (!ch || ch.jfId !== jw.id || mode !== 'player' || nat.st && nat.st.want === false) { jw = null; return; }
+    var p = video.currentTime || 0, d = jw.last == null ? 0 : p - jw.last; jw.last = p;
+    if (!video.paused && video.readyState >= 3 && d > 0.1 && d < 2) jw.ok++; else jw.ok = 0;
+    if (jw.ok >= 2) {
+      dlog('jump: ' + ['own', 'opened again', 'repacked'][jw.step] + ' ' + ((Date.now() - jw.t0) / 1000).toFixed(1) + 's');
+      if (jw.step === 1) { var m = load('tv.jf.jump', {}) || {}; m.tv = 'reopen'; save('tv.jf.jump', m); }
+      ch.jfBack = null; jw = null; return;
+    }
+    var wait = Date.now() - jw.at, how = ch.jfHow;
+    if (jw.step === 0 && wait > (how === 'file' ? 3500 : 12000)) {
+      if (NV && !isWebOS) { jw.step = 1; jumpReopen(ch); } else if (how === 'file' && !jw.only) { jw.step = 2; jw.at = Date.now(); filmNext(ch, 'jump'); } else jw = null;
+    } else if (jw.step === 1 && wait > 8000) {
+      var m1 = load('tv.jf.jump', {}) || {}; if (m1.tv) { delete m1.tv; save('tv.jf.jump', m1); }
+      if (how === 'file' && !jw.only) { jw.step = 2; jw.at = Date.now(); filmNext(ch, 'jump'); } else jw = null;
+    }
+  }, 400);
   // this way didn't work in the TV's player: the next one, from the same moment of the film
   function filmNext(ch, why) {
     if (ch.jfMoving) return; ch.jfMoving = true;
-    var at = Math.max(video.currentTime || 0, nat.on ? 0 : ch.natAt || 0), how = ch.jfHow || 'repack';
+    if (ch.jfBack && ch.jfHow === 'repack') {                     // it was only for a jump, and it doesn't start: back to the file, which did play
+      var b = Object.assign({}, ch.jfBack.ch, { jfMoving: false, natAt: 0 }), bt = ch.jfBack.t, mj = load('tv.jf.jump', {}) || {};
+      dlog('jump: repacked does not start here — back to the file'); mj[jumpKey(b)] = 'stay'; save('tv.jf.jump', mj); jw = null;
+      nat.on = false; nat.pending = null; try { if (NV) NV.stop(); } catch (e) {} shimOff(); natMark(false); clearInterval(natPoll);
+      play(b, [b], false); if (bt > 2) seekWhenReady(b, bt); return;
+    }
+    var jumping = jw && jw.id === ch.jfId && ch.jfHow === 'file' ? jw : null; if (jumping) jw.step = 2;
+    var at = jumping ? jumping.t : Math.max(video.currentTime || 0, nat.on ? 0 : ch.natAt || 0), how = ch.jfHow || 'repack';
     dlog('film: ' + how + ' failed (' + why + ')');
     var failed = (ch.jfFailed || []).concat(ch.jfSrc && how !== 'conv' ? [jfWayKey(how, ch.jfSrc)] : []);
     nat.on = false; nat.pending = null; try { if (NV) NV.stop(); } catch (e) {} shimOff(); natMark(false); clearInterval(natPoll);
@@ -3782,7 +3878,7 @@
     jfLoad('מנסה דרך אחרת לפתוח את הסרט…');
     jfStream(ch.jfId, ch.jfSess, d, { a: ch.jfA, s: ch.jfS }).then(function (st) {
       if (current !== ch) return;
-      var c2 = Object.assign({}, ch, { jfMoving: false, natAt: 0, jfNative: !page, lgWeb: page && isWebOS, jfDirect: page ? d : st.direct, jfHow: st.how, jfFailed: failed, sources: [st.url], jfSub: st.sub || ch.jfSub });
+      var c2 = Object.assign({}, ch, { jfMoving: false, natAt: 0, jfNative: !page, lgWeb: page && isWebOS, jfDirect: page ? d : st.direct, jfHow: st.how, jfFailed: failed, jfBack: jumping ? { ch: ch, t: at } : null, sources: [st.url], jfSub: st.sub || ch.jfSub });
       play(c2, [c2], false); if (at > 2) seekWhenReady(c2, at);
     }).catch(function () { jfLoadOff(); toast('הסרט לא נפתח'); });
   }
@@ -4064,7 +4160,7 @@
   }
   // ---- sound but no picture on a live channel (a 4K/HEVC stream this TV's player can't draw) ----
   function isHevc(l) { return /hvc1|hev1|hevc/i.test((l && (l.videoCodec || (l.attrs && l.attrs.CODECS))) || ''); }
-  function noHevc() { return !!load('tv.nohevc', false); }
+  function noHevc() { return !!load('tv.nohevc2', false); }
   // quietly, one step after another: the TV's own player (above), then the stream's other versions, then other
   // links — and if nothing gives a picture: one message that stays, and no sound over an empty screen
   var noPic = { ch: null, key: '', t0: 0, ct: 0, done: false, at: 0, tried: {} };
@@ -4079,11 +4175,12 @@
     if (video.currentTime < noPic.ct) noPic.ct = video.currentTime;                      // the stream was opened again
     if (video.currentTime - noPic.ct < 4) return;
     if (video.videoWidth > 0 && framesShown() !== 0) { noPic.done = true; return; }
+    if (tsFixed[order[srcPos]] && nextLink()) return;                                  // corrected and still nothing: this TV has no such decoder
     if (NV && mode === 'browse') return;                                               // the small preview: nothing to announce
     if (NV && mode === 'player' && !(nat.tried[ch.key] && Date.now() - nat.tried[ch.key] < 10 * 60000)) { if (liveNative(ch)) return; }
-    if (isWebOS && mode === 'player' && lgLive[ch.key] !== 0) {
+    if (isWebOS && mode === 'player' && lgLive[ch.key] !== 0 && !tsFixed[order[srcPos]]) {
       // LG: the TV's own pipeline first; no picture there either → back to the page's player and its other versions
-      lgLive[ch.key] = lgLive[ch.key] === 1 ? 0 : 1; save('tv.live.lg', lgLive);
+      lgLive[ch.key] = lgLive[ch.key] === 1 ? 0 : 1; save('tv.live.lg2', lgLive);
       dlog('live → LG pipeline ' + (lgLive[ch.key] ? 'on ' : 'off ') + ch.name);
       status('פותח בנגן הטלוויזיה…'); noPic.ct = 0; killHls(); video.removeAttribute('src'); trySource(); return;
     }
@@ -4093,14 +4190,14 @@
     lv.forEach(function (l, i) { if (cur && l === cur) noPic.tried[i] = 1; });
     lv.forEach(function (l, i) { if (alt < 0 && !noPic.tried[i] && !isHevc(l)) alt = i; });
     if (alt < 0) lv.forEach(function (l, i) { if (!noPic.tried[i] && cur && l.height && l.height < cur.height && (alt < 0 || l.height > lv[alt].height)) alt = i; });
-    if (cur && isHevc(cur)) save('tv.nohevc', true);
+    if (cur && isHevc(cur)) save('tv.nohevc2', true);
     if (alt >= 0) {
       if (mode === 'player') status('מחפש איכות שהטלוויזיה מציגה…');
-      noPic.tried[alt] = 1; hls.currentLevel = alt; hls.autoLevelCapping = alt; noPic.ct = video.currentTime + 1;
+      noPic.tried[alt] = 1; hls.capTo = 1; hls.currentLevel = alt; hls.autoLevelCapping = alt; noPic.ct = video.currentTime + 1;
       return;
     }
     noPic.done = true;
-    if (order.length > 1 && srcPos < order.length - 1) { failSource(); return; }
+    if (nextLink()) return;
     if (mode !== 'player') return;
     // the same channel without the 4K, if there is one
     var base = ch.name.replace(/\s*4K\s*$/i, ''), twin = base !== ch.name && all.filter(function (c) { return c.name === base; })[0];
@@ -4164,7 +4261,7 @@
     if (video.paused && video.readyState >= 3) { jfWatch.at = now; return; }    // paused by the viewer
     if (Math.abs(ct - jfWatch.t) > 0.5) { jfWatch.t = ct; jfWatch.at = now; return; }
     if (ch.jfMoving) { jfWatch.at = now; return; }
-    var limit = !ch.jfNative ? (ch.jfDirect ? 25000 : 40000) : nat.on || ct > 1 && !nat.pending ? 60000 : ch.jfHow === 'file' ? 20000 : ch.jfHow === 'conv' ? 45000 : 35000;
+    var limit = ch.jfBack ? 20000 : !ch.jfNative ? (ch.jfDirect ? 25000 : 40000) : nat.on || ct > 1 && !nat.pending ? 60000 : ch.jfHow === 'file' ? 20000 : ch.jfHow === 'conv' ? 45000 : 35000;
     if (now - jfWatch.at < limit) return;
     jfWatch.at = now;
     if (ch.jfNative) { filmNext(ch, 'stuck'); return; }
@@ -4451,9 +4548,8 @@
       requestAnimationFrame(function () { requestAnimationFrame(function () {
         for (var q = 0; q < sp.length; q++) { sp[q].style.transform = ends[q]; sp[q].style.opacity = '0'; }
       }); });
-      if (notes.length) {                                     // stays until closed (OK / back / a tap), or a minute at most
+      if (notes.length) {                                     // stays until the viewer closes it (OK / back / a tap) — never by itself
         c.classList.add('uc-wait'); coverWait = c;
-        coverWaitT = setTimeout(function () { if (coverWait) closeCover(c); }, 60000);
       } else setTimeout(function () { closeCover(c); }, 2400);
     } catch (e) { closeCover(c); }
   }
@@ -4471,7 +4567,7 @@
     }
     return out;
   }
-  var coverWait = null, coverWaitT = null;
+  var coverWait = null;
   function coverKey(k) {                                       // keys while "what's new" waits to be read
     var nl = coverWait.querySelector('.uc-notes');
     if (k === K.UP) { nl.scrollTop -= 80; return; }
@@ -4479,7 +4575,7 @@
     if (k === K.ENTER || k === K.BACK_TIZEN || k === K.BACK_ESC || k === K.BACKSPACE) closeCover(coverWait);
   }
   function closeCover(c) {
-    if (coverWait === c) { coverWait = null; clearTimeout(coverWaitT); c.classList.remove('uc-wait'); }
+    if (coverWait === c) { coverWait = null; c.classList.remove('uc-wait'); }
     var core = c.querySelector('.uc-core'), tgt = document.getElementById('ver');
     try {
       var rc = core.getBoundingClientRect(), rt = tgt && tgt.getBoundingClientRect();

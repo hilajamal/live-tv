@@ -2,13 +2,28 @@
 """Builds www/bundle.html (app.html with style.css + app.js inlined) and www/version.json.
 Run before packaging/publishing. Version = build time in seconds, so newer builds always win."""
 import json, os, sys, time
+# the app's code is started only after the page's first picture is on the screen when it opens right after an update:
+# then the "new version" ring is already turning by itself and the start-up work can't freeze it
+BOOT = '''<script type="text/plain" id="appjs">
+__JS__
+</script>
+<script>(function () {
+  var done = false, run = function () {
+    if (done) return; done = true;
+    var s = document.createElement('script'); s.text = document.getElementById('appjs').textContent; document.body.appendChild(s);
+  };
+  var upd = false; try { upd = !!localStorage.getItem('tv.justUpdated'); } catch (e) {}
+  if (!upd || !window.requestAnimationFrame) { run(); return; }
+  requestAnimationFrame(function () { requestAnimationFrame(function () { setTimeout(run, 80); }); }); setTimeout(run, 700);
+})();</script>'''
+def lambda_js(js): return js.replace('</script', '<\\/script')
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'www')
 v = int(sys.argv[1]) if len(sys.argv) > 1 else int(time.time())
 html = open(os.path.join(root, 'app.html'), encoding='utf-8').read()
 css = open(os.path.join(root, 'style.css'), encoding='utf-8').read()
 js = open(os.path.join(root, 'app.js'), encoding='utf-8').read()
 html = html.replace('<link rel="stylesheet" href="style.css">', '<style>\n' + css + '\n</style>')
-html = html.replace('<script src="app.js"></script>', '<script>\n' + js.replace('</script', '<\\/script') + '\n</script>')
+html = html.replace('<script src="app.js"></script>', BOOT.replace('__JS__', lambda_js(js)))
 # small libraries the app needs from this version on are inlined too (installed apps only carry the older ones)
 qr = open(os.path.join(root, 'vendor', 'qrcode.js'), encoding='utf-8').read()
 html = html.replace('<script src="vendor/qrcode.js"></script>', '<script>\n' + qr.replace('</script', '<\\/script') + '\n</script>')

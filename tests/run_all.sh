@@ -49,6 +49,12 @@ run "Samsung: 4K channel nothing can show → one message, no sound over an empt
 run "TV: Kan library — kinds, summary, whole posters" "KANLOOK PASS" python3 kan_look_test.py
 run "All: many versions meanwhile -> one switch to newest" "UPDATE4 final=V-3000 reloads=1" python3 update4.py
 run "All: what's new lists every version, waits for OK/back" "NOTES PASS" python3 notes_test.py
+run "All: the new-version ring turns without a stop" "RING PASS" python3 update_ring_test.py
+run "Samsung: a stuck jump in a film → opened again at that moment" "JUMPSTUCK PASS" python3 jump_stuck_test.py reopen
+run "Samsung: a stuck jump in a film → repacked stream" "JUMPSTUCK PASS" python3 jump_stuck_test.py repack
+run "Samsung: a stuck jump, nothing helps → back to the film" "JUMPSTUCK PASS" python3 jump_stuck_test.py file
+run "All: Sport 5 4K wrongly marked stream → a TV with HEVC gets a proper one" "HEVCMARK PASS" python3 hevc_mark_test.py has
+run "All: Sport 5 4K on a TV without HEVC → the 1080p link by itself" "HEVCMARK PASS" python3 hevc_mark_test.py no
 run "All: one start is enough to update"                  "fresh start with an update online: UPDATED-2000 2000" python3 update2.py
 run "All: update while open never cuts the channel"       "watching 15s after update: version 1000, player True, video moving True" python3 update3.py
 run "All: update applied back on the list, same spot"       "back to list: version 2000, same channel focused True" python3 update3.py

@@ -1079,3 +1079,9 @@ html:not(.touch) #vod:not(.jf) .vc{width:400px}
 html:not(.touch) #vod:not(.jf) .vc .vi{height:221px}
 html:not(.touch) #vod:not(.jf) .vc .vt{font-size:23px;padding:10px 14px}
 html:not(.touch) #vod:not(.jf) .vr-track{padding:8px 8px}
+
+/* before the reload the cover stands still, without the ring; the ring comes in on the new page and turns without a stop */
+#upcover .uc-orbit{will-change:transform}
+#upcover .uc-badge{will-change:transform}
+#upcover.uc-in .uc-orbit{opacity:0;animation:none}
+#upcover.uc-in .uc-badge{animation:none}
