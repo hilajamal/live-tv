@@ -22,7 +22,7 @@ async def main():
         toast = ''
         for _ in range(40):
             await pg.wait_for_timeout(500)
-            t = await pg.evaluate("document.getElementById('toast').textContent")
+            t = await pg.evaluate("document.getElementById('stage-status').textContent")
             if 'איכות' in t: toast = t; break
         res['no picture → says so and switches to a version the TV shows'] = 'איכות' in toast
         await pg.wait_for_timeout(3000)

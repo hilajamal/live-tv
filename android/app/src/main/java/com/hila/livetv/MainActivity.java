@@ -60,7 +60,9 @@ public class MainActivity extends Activity {
     private void nPlayAt(String url, long startMs) {
         try {
             if (nplayer == null) {
-                nplayer = new ExoPlayer.Builder(this, new DefaultRenderersFactory(this).setEnableDecoderFallback(true)).build();
+                nplayer = new ExoPlayer.Builder(this, new DefaultRenderersFactory(this).setEnableDecoderFallback(true))
+                        // after a jump one second in hand is enough to go on (the default is two and a half)
+                        .setLoadControl(new androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(50000, 50000, 1000, 3000).build()).build();
                 nplayer.setVideoSurfaceView(surface);
                 nplayer.addListener(new Player.Listener() {
                     @Override public void onRenderedFirstFrame() { js("window.tvNative && window.tvNative('frame')"); }
@@ -75,6 +77,7 @@ public class MainActivity extends Activity {
             MediaItem.Builder mi = new MediaItem.Builder().setUri(url);
             if (url.contains(".m3u8")) mi.setMimeType(MimeTypes.APPLICATION_M3U8);
             nplayer.setMediaSource(new DefaultMediaSourceFactory(http).createMediaSource(mi.build()));
+            nplayer.setSeekParameters(androidx.media3.exoplayer.SeekParameters.EXACT);
             if (startMs > 0) nplayer.seekTo(startMs);
             surface.setVisibility(View.VISIBLE);
             nplayer.setPlayWhenReady(true);
@@ -171,7 +174,11 @@ public class MainActivity extends Activity {
         @JavascriptInterface public boolean nAvail() { return isTv; }
         @JavascriptInterface public void nPlay(final String url) { runOnUiThread(() -> nPlayNow(url)); }
         @JavascriptInterface public void nPlayAt(final String url, final double startSec) { runOnUiThread(() -> MainActivity.this.nPlayAt(url, (long) (startSec * 1000))); }
-        @JavascriptInterface public void nSeek(final double sec) { runOnUiThread(() -> { if (nplayer != null) nplayer.seekTo((long) (sec * 1000)); }); }
+        @JavascriptInterface public void nSeek(final double sec) { runOnUiThread(() -> { if (nplayer == null) return;
+            long to = (long) (sec * 1000);
+            // to the nearest full picture on the way there: decoding from it to the exact moment takes a 4K film seconds
+            nplayer.setSeekParameters(to >= nplayer.getCurrentPosition() ? androidx.media3.exoplayer.SeekParameters.NEXT_SYNC : androidx.media3.exoplayer.SeekParameters.PREVIOUS_SYNC);
+            nplayer.seekTo(to); }); }
         /** where the TV's own player is: position, length, playing, buffering, picture size */
         @JavascriptInterface public String nState() {
             final String[] out = { "{}" };
@@ -195,7 +202,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void nStop() { runOnUiThread(MainActivity.this::nStopNow); }
         @JavascriptInterface public void nPause(final boolean p) { runOnUiThread(() -> { if (nplayer != null) nplayer.setPlayWhenReady(!p); }); }
         /** bumped by hand whenever this native part changes (android/NATIVE_VERSION): the page offers the update */
-        @JavascriptInterface public int nativeVer() { return 3; }
+        @JavascriptInterface public int nativeVer() { return 4; }
         @JavascriptInterface public int apkVersion() { try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode; } catch (Exception e) { return 0; } }
         /** a newer app: downloaded and handed to Android's installer (asks the viewer to confirm) */
         @JavascriptInterface public void installApk(final String url) { new Thread(() -> Updater.install(MainActivity.this, url)).start(); }

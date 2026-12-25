@@ -995,16 +995,19 @@
       }
       var av = window.webapis && webapis.avplay;
       if (av) {
-        var st = { pos: 0, dur: 0, playing: false, buf: false, ready: false, ended: false, w: 0, h: 0 }, framed = false, ses = 0;
+        var st = { pos: 0, dur: 0, playing: false, buf: false, ready: false, ended: false, w: 0, h: 0 }, framed = false, ses = 0, sk = false, skNext = null;
         var obj = document.getElementById('avplayer');
         return { kind: 'tizen', full: true,
-          play: function (u, at) {
+          play: function (u, at, live) {
             try { av.stop(); av.close(); } catch (e) {}
+            sk = false; skNext = null;
             st = { pos: at || 0, dur: 0, playing: false, buf: true, ready: false, ended: false, w: 0, h: 0 }; framed = false;
             if (obj) obj.style.display = 'block';
             var me = ++ses, mine = function () { return me === ses; };          // late answers from an earlier stream are ignored
             av.open(u);
             try { av.setBufferingParam('PLAYER_BUFFER_FOR_PLAY', 'PLAYER_BUFFER_SIZE_IN_SECOND', 4); } catch (e) {}
+            try { av.setBufferingParam('PLAYER_BUFFER_FOR_RESUME', 'PLAYER_BUFFER_SIZE_IN_SECOND', 4); } catch (e) {}   // after a jump too (its own default is 10 s)
+            if (live) try { av.setStreamingProperty('ADAPTIVE_INFO', 'FIXED_MAX_RESOLUTION=3840x2160'); } catch (e) {}
             try { av.setStreamingProperty('SET_MODE_4K', 'TRUE'); } catch (e) {}
             av.setDisplayRect(0, 0, 1920, 1080);
             try { av.setDisplayMethod('PLAYER_DISPLAY_MODE_LETTER_BOX'); } catch (e) {}
@@ -1016,7 +1019,7 @@
                 // its memory is full and it still doesn't start: it can't play this form of the film — don't wait for nothing
                 if (!st.ready) setTimeout(function () { if (mine() && !st.ready) { dlog('avplay hangs after buffering'); window.tvNative('error'); } }, 5000);
               },
-              oncurrentplaytime: function (ms) { if (!mine()) return; st.pos = ms / 1000; st.buf = false; if (!framed && ms > 0) { framed = true; window.tvNative('frame'); } },
+              oncurrentplaytime: function (ms) { if (!mine() || sk) return; st.pos = ms / 1000; st.buf = false; if (!framed && ms > 0) { framed = true; window.tvNative('frame'); } },
               onstreamcompleted: function () { if (!mine()) return; st.ended = true; st.playing = false; window.tvNative('ended'); },
               onerror: function (e) { if (!mine()) return; dlog('avplay error ' + e); NV_WHY = 'נגן הטלוויזיה נכשל: ' + e; window.tvNative('error'); },
               onevent: function () {}
@@ -1036,9 +1039,20 @@
               } catch (e) {}
             }, function (e) { if (!mine()) return; dlog('avplay prepare ' + e); NV_WHY = 'נגן הטלוויזיה לא פתח: ' + (e && (e.name || e.message) || e); window.tvNative('error'); });
           },
-          stop: function () { ses++; try { av.stop(); av.close(); } catch (e) {} st.playing = false; if (obj) obj.style.display = 'none'; },
+          stop: function () { ses++; sk = false; skNext = null; try { av.stop(); av.close(); } catch (e) {} st.playing = false; if (obj) obj.style.display = 'none'; },
           pause: function (p) { try { if (p) av.pause(); else av.play(); st.playing = !p; } catch (e) {} },
-          seek: function (t) { try { st.buf = true; av.seekTo(Math.max(0, Math.floor(t * 1000)), function () { st.buf = false; }, function () { st.buf = false; }); st.pos = t; } catch (e) {} },
+          // one jump at a time: a jump asked for while another is on its way waits for it (AVPlay refuses it otherwise)
+          seek: function (t) {
+            t = Math.max(1, t); st.pos = t;                                  // second 0 can't be asked for
+            if (sk) { skNext = t; return; }
+            var me = ses, self = this, over = false, fin = function () {
+              if (over) return; over = true; if (me !== ses) return;
+              sk = false; if (skNext != null) { var n = skNext; skNext = null; self.seek(n); return; }
+              st.buf = false;
+            };
+            sk = true; st.buf = true; setTimeout(fin, 15000);
+            try { av.seekTo(Math.floor(t * 1000), fin, fin); } catch (e) { dlog('avplay seek ' + e); fin(); }
+          },
           state: function () { try { var s2 = av.getState(); st.playing = s2 === 'PLAYING'; if (!st.dur) st.dur = (av.getDuration() || 0) / 1000; } catch (e) {} return st; } };
       }
     } catch (e) { NV_WHY = 'שגיאה: ' + e; }
@@ -1058,6 +1072,22 @@
   // flex "gap" support (old Samsung/LG browsers don't have it): the CSS falls back to margins
   (function () { try { var d = document.createElement('div'); d.style.cssText = 'display:flex;flex-direction:column;gap:1px;position:absolute;visibility:hidden';
     d.innerHTML = '<i></i><i></i>'; document.body.appendChild(d); var ok = d.scrollHeight === 1; d.remove(); if (!ok) document.documentElement.classList.add('nogap'); } catch (e) {} })();
+  // live channels only the TV's own player can show (4K): remembered, so next time it starts there at once
+  var liveNat = load('tv.live.nat', {}) || {}, noShow = {};
+  function liveKnown(ch) { return !!(ch && liveNat[ch.key]); }
+  function liveNative(ch) {
+    if (!NV || !ch || nat.on || nat.pending || !streamUrl) return false;
+    dlog('live → TV player ' + ch.name);
+    nat.pending = ch; nat.ch = ch; nat.since = 0;
+    clearTimeout(stallT);
+    // a Samsung has one picture decoder: as long as the page's player holds it, the TV's player can't start
+    if (NV.kind === 'tizen') { killHls(); video.removeAttribute('src'); try { video.load(); } catch (e) {} }
+    status('פותח בנגן הטלוויזיה…');
+    var me = nat.liveId = (nat.liveId || 0) + 1;
+    setTimeout(function () { if (nat.liveId === me && nat.pending === ch) { dlog('live: TV player gave no picture'); window.tvNative('error'); } }, 15000);
+    try { NV.play(streamUrl, 0, true); if (NV.full) natPollOn(); } catch (e) { dlog('live native ' + e); window.tvNative('error'); }
+    return true;
+  }
   var nat = { on: false, pending: null, tried: {}, since: 0, ch: null, st: {}, shim: false };
   // the page's <video> reports the TV player while it plays
   var SHIM = ['currentTime', 'duration', 'paused', 'ended', 'readyState', 'videoWidth', 'videoHeight', 'seekable', 'buffered', 'play', 'pause'];
@@ -1123,12 +1153,14 @@
       if (!nat.shim) { killHls(); stopActiveAudio(); video.removeAttribute('src'); try { video.load(); } catch (e) {} if (NV.full) { shimOn(); natPollOn(); } }
       natMark(true); dlog('native on ' + current.name + ' (' + NV.kind + ')');
       status(''); if (current.jfId) { jfLoadOff(); jfWorked(current); }
+      else if (!liveNat[current.key]) { liveNat[current.key] = 1; save('tv.live.nat', liveNat); }
     } else if (ev === 'size' && (nat.on || nat.pending) && v) {
       var el = $('osd-res'); if (el) el.textContent = v >= 2000 ? '4K' : v + 'p';
     } else if (ev === 'error' || ev === 'ended' || ev === 'stopped') {
       if (ev === 'ended' && nat.shim) return;                       // a film that ended: the page's own "ended" handling runs
       if (ev === 'error' && current && current.jfId && (nat.on || nat.pending)) { filmNext(current, 'error'); return; }
       var ch = current; if (ch) nat.tried[ch.key] = Date.now();
+      if (ch && liveNat[ch.key] && ev === 'error') { delete liveNat[ch.key]; save('tv.live.nat', liveNat); }
       var was = nat.on || nat.pending;
       if (!was) return;
       var at = nat.shim ? (nat.st.pos || 0) : 0, film = ch && ch.jfId;
@@ -1146,14 +1178,14 @@
     var ch = current;
     if (mode !== 'player' || !ch || ch.vod || ch.jfId || ch.radio || isRadio() || ts || !streamUrl || cuOpen()) { nat.since = 0; return; }
     if (nat.tried[ch.key] && Date.now() - nat.tried[ch.key] < 10 * 60000) return;
+    if (liveKnown(ch)) { liveNative(ch); return; }
     if (video.readyState < 2 || video.paused) { nat.since = 0; return; }
     if (!nat.since) { nat.since = Date.now(); nat.t0 = video.currentTime; return; }
     // only when the page's player plays sound but shows no picture (a 4K stream it can't draw): switching players
     // on a channel that plays fine makes the picture jump, so that never happens
     if (Date.now() - nat.since < 3000 || video.currentTime - nat.t0 < 2) return;
     if (video.videoWidth > 0 && framesShown() !== 0) return;
-    nat.pending = ch; nat.ch = ch; nat.since = 0;
-    try { NV.play(streamUrl, 0); if (NV.full) natPollOn(); } catch (e) { nat.pending = null; }
+    liveNative(ch);
   }, 400);
   function killHls() { if (hls) { try { hls.destroy(); } catch (e) {} hls = null; } }
   function stopPlayback() {
@@ -1164,7 +1196,8 @@
     video.classList.remove('on', 'switching'); stage.classList.remove('playing');
     current = null;
   }
-  function status(msg) { var s = $('stage-status'); s.textContent = msg || ''; s.classList.toggle('show', !!msg); }
+  function status(msg) { if (current && noShow[current.key] && mode === 'player') msg = noShow[current.key];      // stays, instead of a message popping up again and again
+    var s = $('stage-status'); s.textContent = msg || ''; s.classList.toggle('show', !!msg); }
 
   var radioWarm = {}, activeAudio = null;
   var canWarmAudio = !isTizen && !isIOS;
@@ -1204,6 +1237,7 @@
     var hadFrame = video.classList.contains('on');
     current = ch; currentList = list || all;
     order = sourcesFor(ch); srcPos = 0;
+    if (!noPic || noPic.key !== ch.key || Date.now() - noPic.at > 60000) delete noShow[ch.key];
     setMuted(!!preview);
     // Samsung drops the picture when the stream changes: show the new channel's logo at once instead of a black screen
     if (hadFrame && !isTizen && !ch.radio) { video.classList.add('switching'); }   // keep last frame, dimmed
@@ -1414,7 +1448,7 @@
     for (var i = 0; i < s.length; i++) if (/live\.livx\/playlist\.m3u8/i.test(s[i])) return s[i];
     return '';
   }
-  function canCatchup(ch) { return !!catchupBase(ch) && (hlsOK || isIOS); }
+  function canCatchup(ch) { return !(liveKnown(ch) && ch === current && (nat.on || nat.pending)) && !!catchupBase(ch) && (hlsOK || isIOS); }
   function dvrUrl(base, ms) { return base + (base.indexOf('?') < 0 ? '?' : '&') + 'dvr=' + ms; }
   function hlsDetails() { try { var l = hls.levels[hls.currentLevel < 0 ? 0 : hls.currentLevel]; return l && l.details; } catch (e) { return null; } }
   function liveEdge() {
@@ -1515,7 +1549,7 @@
   // ---------- the player bar (like Sting): OK opens it on the time bar; OK again pauses / plays;
   //            ◀ ▶ move along the bar (held: faster and faster), the picture jumps there once you stop; ▼ the buttons ----------
   var cuFocus = 0, cuT = null, cuZone = 'bar', CU_ACTS = ['list', 'start', 'live', 'lang', 'conv'];
-  var scrub = null, scrubN = 0, scrubAt = 0, scrubT = null, cuTick = null;
+  var jumpedAt = 0, scrub = null, scrubN = 0, scrubAt = 0, scrubT = null, cuTick = null;
   function cuOpen() { return $('cubar').classList.contains('show'); }
   function cuAvail(a) {
     if (a === 'lang') return !!(current && current.jfId && ((current.jfAudio || []).length > 1 || (current.jfSubs || []).length));
@@ -1525,7 +1559,7 @@
   }
   function cuBtns() { return $('cubar').querySelectorAll('.cu-btns button'); }
   function cuShow(zone) {
-    if (nat.on && current && !current.jfId) nativeOff(true);    // live: going back in time is the page player's job (films stay)
+    if (nat.on && current && !current.jfId && !liveKnown(current)) nativeOff(true);    // live: going back in time is the page player's job (films stay)
     var bs = cuBtns();
     for (var i = 0; i < bs.length; i++) bs[i].classList.toggle('na', !cuAvail(CU_ACTS[i]));
     if (!cuOpen()) { cuZone = zone || 'bar'; cuFocus = firstBtn(); }
@@ -1590,13 +1624,13 @@
     if (vod) scrub = Math.max(0, Math.min((video.duration || 0) - 2, at + dir * sec));
     else scrub = Math.max(Date.now() - CU_MAX + 60000, Math.min(Date.now(), at + dir * sec * 1000));
     cuPaint(); cuArm();
-    clearTimeout(scrubT); scrubT = setTimeout(scrubGo, 900);   // let go of the arrow → the picture jumps there
+    clearTimeout(scrubT); scrubT = setTimeout(scrubGo, 900);   // let go of the arrow → the picture jumps there (films: sooner, see keyup)
   }
   function scrubGo() {
     clearTimeout(scrubT);
     var t = scrub; scrub = null; scrubN = 0;
     if (t == null || !current) { cuPaint(); return; }
-    if (current.vod) { video.currentTime = t; showTs(); cuPaint(); return; }
+    if (current.vod) { jumpedAt = Date.now(); jfL.ct = 0; video.currentTime = t; showTs(); cuPaint(); return; }
     pausedAt = 0;
     var delta = (t - wallNow()) / 1000;
     if (t >= Date.now() - 15000) { if (ts) goLive(); else { var pr = video.play(); if (pr && pr.catch) pr.catch(function () {}); } }
@@ -2233,6 +2267,7 @@
     applyFocus();
   }
   document.addEventListener('keyup', function (e) {
+    if (scrub != null && current && current.vod && [K.LEFT, K.RIGHT, K.REW, K.FF].indexOf(e.keyCode) >= 0) { clearTimeout(scrubT); scrubT = setTimeout(scrubGo, 400); return; }
     if (e.keyCode !== K.ENTER) return;
     if (!okDownAt) return;                                     // its press was used elsewhere (e.g. closing "what's new")
     if (document.activeElement && (document.activeElement.id === 'vod-q' || (document.activeElement.closest && document.activeElement.closest('#jfs')))) return;
@@ -2862,21 +2897,46 @@
     { t: 'מופע 40 שנים למחכים למשיח', d: 'שלום חנוך מופע חי', img: '', href: '/content/kan/kan-11/p-955645/' }
   ];
   // every row of the library: [key, title, Kan lobby page (or null = thematic, filled by matching titles), title filter]
+  // whole Hebrew words only (with ה/ו/ב/ל/מ/ש/כ before them): "לילות" must not be found inside "עלילותיהם"
+  function heb(w) { return new RegExp('(?:^|[^א-ת])[הובלמשכ]{0,2}(?:' + w + ')(?:ים|ות|ן)?(?![א-ת])'); }
+  // the rows of the library, by what a programme is. Kan's own section headings come first, then its address and name
   var VOD_ROWS = [
-    ['plays', '🎭 הצגות ותיאטרון', null, /תיאטר|הצג|מחזה|מחזמר/],
-    ['shows', '🎤 הופעות וקונצרטים', null, /הופע|מופע|קונצרט|חגיג|ג'אז|ג׳אז|פסטיבל(?! הזמר)|לילות|שירה בציבור|צוותא|מחווה|יום הולדת|שרים/],
-    ['euro', '🇪🇺 אירוויזיון', null, /אירוויזיון|אירווזיון|eurovision/i],
-    ['fest', '🏆 פסטיבלי זמר', null, /פסטיבלי? ה?זמר|פסטיבל הפזמון|פסטיבל שירי|ימי הפסטיבלים|eurovision-2023/],
-    ['box', '🆕 כאן BOX — סדרות ותוכניות', '/lobby/kan-box/'],
-    ['news', '📰 אקטואליה ותחקירים', '/lobby/newstv/'],
-    ['series', '🎞 סדרות מהארכיון', '/lobby/series/'],
-    ['treasury', '🗄 אוצרות הארכיון', '/lobby/archive_treasury/'],
-    ['archive', '📼 מהארכיון', '/lobby/archive/'],
-    ['projects', '📁 פרויקטים מיוחדים', '/lobby/archive_projects/'],
-    ['sport', '⚽ כאן ספורט', '/lobby/kan_sport/'],
-    ['music', '🎶 עוד מוזיקה מהארכיון', '/lobby/archive_music/']
+    ['music', '🎵 מוזיקה והופעות'], ['comedy', '😂 קומדיה וסאטירה'], ['drama', '🎞 סדרות ודרמה'], ['docu', '🎬 דוקו ותרבות'],
+    ['kids', '🧸 ילדים ונוער'], ['fun', '🎙 בידור, אירוח ושעשועונים'], ['kan11', '🆕 תוכניות כאן 11'], ['abroad', '🌍 סדרות מחו"ל'],
+    ['plays', '🎭 הצגות ותיאטרון'], ['euro', '🏆 אירוויזיון ופסטיבלי זמר'], ['news', '📰 אקטואליה ותחקירים'], ['sport', '⚽ ספורט'],
+    ['treasury', '📼 אוצרות הארכיון'], ['radio', '📻 רדיו והסכתים']
   ];
-  var THEMED = ['euro', 'plays', 'fest', 'shows'];   // order they are tried in: Eurovision first, so "קדם אירוויזיון" isn't taken as a festival
+  var VOD_PAGES = [['music', '/lobby/archive_music/'], ['box', '/lobby/kan-box/'], ['news', '/lobby/newstv/'], ['series', '/lobby/series/'],
+    ['treasury', '/lobby/archive_treasury/'], ['archive', '/lobby/archive/'], ['projects', '/lobby/archive_projects/'], ['sport', '/lobby/kan_sport/']];
+  var RX_PLAY = heb('תיאטרו|הצגה|הצגת|הצגות|מחזה|מחזות|מחזמר'), RX_EURO = /אירוויזיון|אירווזיון|eurovision|פסטיבלי? ה?זמר|פסטיבל הפזמון|פסטיבל שירי|ימי הפסטיבלים/i,
+    RX_SHOW = heb("הופעה|הופעת|הופעות|מופע|מופעי|קונצרט|ג'אז|ג׳אז|פסטיבל|שירה בציבור|צוותא"),
+    RX_COM = heb('קומדיה|קומדיית|קומי|סיטקום|סאטירה|סאטירי|סאטירית|מערכון|מערכוני'), RX_DRA = heb('דרמה|דרמת|מותחן|דרמטית|טלנובלה|מיני סדרה'),
+    RX_DOC = heb('דוקומנטרי|דוקומנטרית|דוקו|תיעודי|תיעודית|תיעוד'), RX_KID = heb('ילדים|לילדים|נוער|הילדים');
+  // from: the lobby pages it is on; it.sec: the headings it stands under there
+  function vodRowOf(it, from) {
+    var h = it.href, t = it.t, x = t + ' ' + it.d, sec = it.sec || '';
+    if (/kankids/.test(h) || /ילדים|נוער/.test(sec)) return 'kids';
+    if (from.sport || /\/sport\//.test(h)) return 'sport';
+    if (/podcast/.test(h)) return 'radio';
+    if (RX_EURO.test(t) || /eurovision/.test(h)) return 'euro';
+    if (RX_PLAY.test(t)) return 'plays';
+    if (/קומדי|סאטיר/.test(sec)) return 'comedy';
+    if (from.music || /archivemusic/.test(h) || /מוזיק/.test(sec)) return RX_PLAY.test(x) ? 'plays' : 'music';
+    if (/חו"ל|חו״ל/.test(sec)) return 'abroad';
+    if (/דרמה/.test(sec)) return 'drama';
+    if (/דוקו|תרבות/.test(sec)) return 'docu';
+    if (/בידור|אירוח|מפעילים את המוח/.test(sec)) return 'fun';
+    if (from.news || /news-series|kan-actual/.test(h)) return 'news';
+    if (RX_SHOW.test(t)) return 'music';
+    if (from.series || from.box) {
+      if (RX_COM.test(x)) return 'comedy';
+      if (RX_DRA.test(x)) return 'drama';
+      if (RX_DOC.test(x)) return 'docu';
+      if (RX_KID.test(x)) return 'kids';
+      return from.series ? 'drama' : 'kan11';
+    }
+    return 'treasury';
+  }
   var vodGen = 0, vodRows = [], vodBase = [], vodR = 0, vodC = 0, vodLevel = 0, vodProg = null, vodEps = [], vodE = 0, vodBusy = false, vodFrom = null, vodQ = '';
   function cleanTitle(s) {
     s = (s || '').replace(/Poster Image (Small|Big)[^|]*?\d+\s*[xX]\s*\d+\s*(\(\d+\))?/g, '').replace(/\d*\s*Cover Image\s*\d+\s*[xX]\s*\d+\s*(\(\d+\))?/gi, '')
@@ -2888,10 +2948,12 @@
   function parseHtml(h) { return new DOMParser().parseFromString(h, 'text/html'); }
   function lobbyItems(html) {
     var d = parseHtml(html), m = {}, out = [];
-    var as = d.querySelectorAll('a[href*="/content/"]');
+    var as = d.querySelectorAll('h2, a[href*="/content/"]'), sec = '';
     for (var i = 0; i < as.length; i++) {
+      if (as[i].tagName === 'H2') { sec = as[i].textContent.replace(/\s+/g, ' ').trim(); continue; }        // Kan's own heading above this row
       var a = as[i], href = a.getAttribute('href').replace(KAN, ''), img = a.querySelector('img');
-      var e = m[href]; if (!e) { e = m[href] = { href: href, t: '', d: '', img: '' }; out.push(e); }
+      var e = m[href]; if (!e) { e = m[href] = { href: href, t: '', d: '', img: '', sec: '' }; out.push(e); }
+      if (sec && e.sec.indexOf(sec) < 0) e.sec += ' ' + sec;
       if (img && !e.img) { e.img = kanUrl(img.getAttribute('src') || img.getAttribute('data-src') || ''); e.t = cleanTitle(img.getAttribute('alt')); }
       var h3 = a.querySelector('h3, h4, .title'), tx = (h3 || a).textContent.replace(/\s+/g, ' ').trim();
       if (/^לצפייה/.test(tx)) tx = '';
@@ -2907,44 +2969,41 @@
   }
   // the library: Kan's lobby pages, fetched together, sorted into rows; kept for 12 hours
   function loadVodCatalog(onPart) {
-    var c = load('tv.vod.cat5', null);
+    var c = load('tv.vod.cat6', null);
     if (c && c.rows && Date.now() - c.at < (c.full ? 12 : 1) * 3600e3) return Promise.resolve(c.rows);
     var got = {};
-    var pages = VOD_ROWS.filter(function (r) { return r[2]; });
+    var pages = VOD_PAGES;
     function build() {
-      var seen = {}, rowsOut = VOD_ROWS.map(function (r) { return { k: r[0], title: r[1], items: [] }; });
+      var seen = {}, list = [], rowsOut = VOD_ROWS.map(function (r) { return { k: r[0], title: r[1], items: [] }; });
       var byKey = {}; rowsOut.forEach(function (r) { byKey[r.k] = r; });
-      var src = [['music', VOD_FIXED]].concat(pages.map(function (r) { return [r[0], got[r[0]] || []]; }));
-      // music archive first, so concerts land in the themed rows before anything else claims them
-      src.sort(function (a, b) { return (b[0] === 'music') - (a[0] === 'music'); });
-      src.forEach(function (sl) {
+      [['music', VOD_FIXED]].concat(pages.map(function (r) { return [r[0], got[r[0]] || []]; })).forEach(function (sl) {
         sl[1].forEach(function (it) {
-          if (seen[it.href]) return; seen[it.href] = 1;
-          var txt = it.t + ' ' + it.d + ' ' + it.href, row = byKey[sl[0]];
-          if (sl[0] === 'music' || sl[0] === 'series' || sl[0] === 'archive' || sl[0] === 'projects' || sl[0] === 'box')
-            for (var i = 0; i < THEMED.length; i++) {
-              var tr = THEMED[i], rx = VOD_ROWS.filter(function (v) { return v[0] === tr; })[0][3];
-              if (rx.test(tr === 'euro' ? it.t + ' ' + it.d : txt)) { row = byKey[tr]; break; }        // Eurovision by its title only (the festivals sit under a /eurovision-2023/ page too)
-            }
-          row.items.push(it);
+          var e = seen[it.href]; if (!e) { e = seen[it.href] = { it: it, from: {}, sec: '' }; list.push(e); }
+          e.from[sl[0]] = 1;
+          if (sl[0] === 'series' || sl[0] === 'box' || sl[0] === 'archive') e.sec += ' ' + (it.sec || '');       // the other pages have rows without a heading
+          if ((it.d || '').length > (e.it.d || '').length) e.it.d = it.d;
         });
+      });
+      list.forEach(function (e) {
+        var o = Object.assign({}, e.it, { sec: e.sec }), k = vodRowOf(o, e.from); delete o.sec;
+        byKey[k].items.push(o);
       });
       return rowsOut.filter(function (r) { return r.items.length; });
     }
     var gen = ++vodGen;
     return Promise.all(pages.map(function (r) {
-      return fetchText(KAN + r[2], 30000).then(function (h) {
+      return fetchText(KAN + r[1], 30000).then(function (h) {
         if (gen !== vodGen) return;                       // left the library: drop it, don't spend the TV's time on it
         got[r[0]] = lobbyItems(h); if (onPart) onPart(build());
       }).catch(function () {});
     })).then(function () {
       var rowsOut = build();
       var n = Object.keys(got).length;
-      if (gen === vodGen && n) save('tv.vod.cat5', { at: Date.now(), full: n === pages.length, rows: rowsOut });   // a part missing: try again within the hour
+      if (gen === vodGen && n) save('tv.vod.cat6', { at: Date.now(), full: n === pages.length, rows: rowsOut });   // a part missing: try again within the hour
       return rowsOut;
     });
   }
-  function vodComplete() { var c = load('tv.vod.cat5', null); return !!(c && c.rows); }
+  function vodComplete() { var c = load('tv.vod.cat6', null); return !!(c && c.rows); }
   var vodSrc = 'kan', vodTop = 0;
   function openVod(src) {
     src = src || vodSrc;
@@ -3026,14 +3085,14 @@
       if (jfTabsData && t[0] !== 'home' && !(jfTabsData[t[0]] || []).length) return '';
       return '<div class="vt-tab' + (t[0] === vodTab ? ' on' : '') + (vodR < 0 && vodTop === i && !isTouch ? ' f' : '') + '" data-tab="' + t[0] + '">' + t[1] + '</div>';
     }).join('') : '';
-    var html = '', first = isTouch ? 0 : vodSrc === 'jf' ? Math.max(0, vodR) : Math.max(0, Math.min(Math.max(vodR, 0), vodRows.length - 3));
+    var html = '', first = isTouch ? 0 : vodSrc === 'jf' ? Math.max(0, vodR) : Math.max(0, Math.min(Math.max(vodR, 0), vodRows.length - 2));
     for (var r = first; r < (isTouch ? vodRows.length : Math.min(vodRows.length, first + 3)); r++) {
       var row = vodRows[r], cards = '';
       // only the cards near the focus are drawn: a row can hold hundreds of programmes
-      var c0 = isTouch ? 0 : (r === vodR ? Math.max(0, vodC - (vodSrc === 'jf' ? 1 : 2)) : 0), c1 = isTouch ? Math.min(row.items.length, 80) : Math.min(row.items.length, c0 + (row.items[0] && row.items[0].tall ? 11 : vodSrc === 'jf' ? 9 : 7));
+      var c0 = isTouch ? 0 : (r === vodR ? Math.max(0, vodC - 1) : 0), c1 = isTouch ? Math.min(row.items.length, 80) : Math.min(row.items.length, c0 + (row.items[0] && row.items[0].tall ? 11 : 9));
       for (var c = c0; c < c1; c++) {
         var it = row.items[c];
-        cards += '<div class="vc' + (it.tall ? ' tall' : '') + (r === vodR && c === vodC && !isTouch ? ' f' : '') + '" data-r="' + r + '" data-c="' + c + '"><div class="vi"><img loading="lazy" src="' + esc(it.img) + '" alt="" onerror="this.style.visibility=\'hidden\'">' +
+        cards += '<div class="vc' + (it.tall ? ' tall' : '') + (r === vodR && c === vodC && !isTouch ? ' f' : '') + '" data-r="' + r + '" data-c="' + c + '"><div class="vi"><img loading="lazy" src="' + esc(it.img) + '" alt=""' + (vodSrc === 'kan' ? ' onload="vcFit(this)"' : '') + ' onerror="this.style.visibility=\'hidden\'">' +
           (it.pct ? '<i class="vpct"><b style="width:' + it.pct + '%"></b></i>' : '') + '</div><div class="vt">' + esc(it.t) + '</div></div>';
       }
       html += '<div class="vr"><h3>' + esc(row.title) + '</h3><div class="vr-track">' + cards + '</div></div>';
@@ -3052,22 +3111,49 @@
     renderVod();
   }
   // the programme in focus: its name, details and summary at the top, like the channels screen
+  // Kan gives each programme a summary on its own page: fetched after resting on it for a moment, and kept
+  var kanD = load('tv.kan.desc', {}) || {}, kanDT = null;
+  function kanDesc(it) {
+    clearTimeout(kanDT);
+    var h = it.href; if (!h || it.jf) return;
+    var show = function (d) {
+      if (d && d.length > (it.d || '').length) it.d = d;
+      var f = vodRows[vodR] && vodRows[vodR].items[vodC];
+      if (f && f.href === h) $('vi-desc').textContent = it.d || '';
+    };
+    if (kanD[h] != null) { show(kanD[h]); return; }
+    kanDT = setTimeout(function () {
+      fetchText(kanUrl(h), 20000).then(function (x) {
+        var m = parseHtml(x).querySelector('meta[name="description"]'), d = m ? (m.getAttribute('content') || '').replace(/\s+/g, ' ').trim().slice(0, 500) : '';
+        var ks = Object.keys(kanD); if (ks.length > 400) ks.slice(0, 100).forEach(function (k) { delete kanD[k]; });
+        kanD[h] = d; save('tv.kan.desc', kanD); show(d);
+      }).catch(function () {});
+    }, 450);
+  }
+  // Kan's pictures come wide or as tall posters: a poster is shown whole, over a dimmed copy of itself
+  window.vcFit = function (im) {
+    var p = im.parentNode, tall = im.naturalHeight > im.naturalWidth;
+    if (!p || p.classList.contains('por') === tall) return;
+    p.classList.toggle('por', tall);
+    if (tall) { var b = document.createElement('i'); b.className = 'vbk'; b.style.backgroundImage = 'url("' + im.src.replace(/"/g, '%22') + '")'; p.insertBefore(b, im); }
+  };
   var vodInfoT = null;
   function vodInfo() {
     var box = $('vod-info'); if (!box) return;
-    var it = vodSrc === 'jf' && !isTouch && vodR >= 0 && vodRows[vodR] && vodRows[vodR].items[vodC];
+    var it = !isTouch && vodR >= 0 && vodRows[vodR] && vodRows[vodR].items[vodC];
     box.classList.toggle('hidden', !it);
     if (!it) return;
     $('vi-title').textContent = it.jf && it.jf.series && it.jf.type === 'Episode' ? it.jf.series : it.t;
     $('vi-meta').textContent = it.m || '';
     $('vi-desc').textContent = it.d || '';
+    if (vodSrc === 'kan') { kanDesc(it); if (it.pt) $('vi-meta').textContent = it.pt; }
     var pg = $('vi-prog'); if (pg) pg.innerHTML = it.pct && it.jf && it.jf.min ? '<i><b style="width:' + it.pct + '%"></b></i> נותרו ' + Math.max(1, Math.round(it.jf.min * (100 - it.pct) / 100)) + ' דק׳' : '';
     clearTimeout(vodInfoT);
     vodInfoT = setTimeout(function () {
       var b = $('vi-bg'), u = it.bg || it.img || '';
       if (b.getAttribute('src') === u) return;
       b.style.opacity = 0;
-      setTimeout(function () { b.onload = function () { b.style.opacity = 1; }; b.setAttribute('src', u); }, 160);
+      setTimeout(function () { b.onload = function () { b.style.objectFit = vodSrc === 'kan' && b.naturalHeight > b.naturalWidth ? 'contain' : ''; b.style.opacity = 1; }; b.setAttribute('src', u); }, 160);
     }, 250);
   }
   function vodKey(k) {
@@ -3123,10 +3209,10 @@
   // a programme page: its seasons and episodes (or the page itself when it is a single show)
   function programEpisodes(it) {
     var base = it.href.replace(/\/$/, '');
-    return fetchText(KAN + it.href, 30000).then(function (html) {
+    return fetchText(kanUrl(it.href), 30000).then(function (html) {
       var d = parseHtml(html), eps = [], seen = {}, seasons = [];
       var self = /Manifest\.ism\/playlist\.m3u8/.test(html);
-      var desc = d.querySelector('meta[name="description"]'); if (desc && !it.d) it.d = desc.getAttribute('content') || '';
+      var desc = d.querySelector('meta[name="description"]'), dt0 = desc && desc.getAttribute('content') || ''; if (dt0.length > (it.d || '').length) it.d = dt0;
       var og = d.querySelector('meta[property="og:image"]'); if (og && !it.img) { it.img = kanUrl(og.getAttribute('content')); if (vodProg === it) $('ve-img').src = it.img; }
       function collect(doc, prefix) {
         var as = doc.querySelectorAll('a[href]');
@@ -3156,7 +3242,7 @@
   function openProgram(it) {
     vodProg = it; vodLevel = 1; vodEps = []; vodE = 0;
     $('vod-eps').classList.remove('hidden');
-    $('ve-img').src = it.img || ''; $('ve-title').textContent = it.t; $('ve-desc').textContent = it.d || '';
+    $('ve-img').style.objectFit = it.jf ? '' : 'contain'; $('ve-img').src = it.img || ''; $('ve-title').textContent = it.t; $('ve-desc').textContent = it.d || '';
     $('ve-list').innerHTML = '<div class="ve-msg">טוען…</div>';
     (it.jf ? jfChildren(it) : programEpisodes(it)).then(function (eps) {
       if (vodProg !== it) return;
@@ -3378,10 +3464,17 @@
     return tag ? jf.s + '/Items/' + id + '/Images/Primary?fillHeight=' + (h || 420) + '&quality=85&tag=' + tag : '';
   }
   var JF_PLAY = { Movie: 1, Episode: 1, Video: 1, MusicVideo: 1, Trailer: 1, TvChannel: 1, Program: 1, Recording: 1 };
+  // brackets keep their side in a title: marks of the title's own direction around them (also on TVs with an old browser)
+  function fixBr(t) {
+    t = t.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
+    var m = /[A-Za-z\u00c0-\u024f\u0590-\u06ff]/.exec(t), d = m && m[0] < '\u0590' ? '\u200e' : '\u200f';
+    return t.replace(/[(\[][^()\[\]]*[)\]]/g, function (x) { return d + x + d; });
+  }
   function jfItem(it) {
     var t = it.Name || '';
     if (it.Type === 'Episode') t = (it.ParentIndexNumber != null ? 'עונה ' + it.ParentIndexNumber + ' · ' : '') + (it.IndexNumber != null ? 'פרק ' + it.IndexNumber + ' · ' : '') + t;
     if (it.ProductionYear && (it.Type === 'Movie' || it.Type === 'Series')) t += ' (' + it.ProductionYear + ')';
+    t = fixBr(t);
     var ud = it.UserData || {}, pct = ud.PlayedPercentage ? Math.round(ud.PlayedPercentage) : 0;
     var m = [];
     if (it.Type === 'Episode' && t) m.push(t);
@@ -3920,6 +4013,7 @@
   function jfLoadPaint() {
     var el = $('jfload'), asking = !$('vod-ask').classList.contains('hidden');
     el.classList.toggle('hidden', !jfL.on || asking);
+    el.classList.toggle('mini', jfL.on && jfL.t0 - jumpedAt < 5000 && Date.now() - jfL.t0 < 12000 && mode === 'player');   // a jump inside the film: don't cover the picture
     if (!jfL.on) return;
     var sec = Math.floor((Date.now() - jfL.t0) / 1000);
     $('jl-msg').textContent = jfL.msg;
@@ -3938,6 +4032,11 @@
     if (!waiting) { jfLoadOff(); return; }                                  // cancelled (back) or another channel
     jfLoadPaint();
   }, 500);
+  video.addEventListener('timeupdate', function () {
+    if (!jfL.on || !$('jfload').classList.contains('mini') || video.paused || video.readyState < 3) return;
+    var t = video.currentTime, d = t - (jfL.mt || 0); jfL.mt = t;
+    if (d > 0.05 && d < 2) { jfLoadOff(); if (current) jfWorked(current); }
+  });
   video.addEventListener('waiting', function () { if (current && current.jfId && mode === 'player' && !jfL.on) jfLoad('טוען…'); });
   var jfFromMain = false, jfNoNative = {}, jfTextSubs = {};
   function jfPlay(it, title) {
@@ -3963,15 +4062,22 @@
   // ---- sound but no picture on a live channel (a 4K/HEVC stream this TV's player can't draw) ----
   function isHevc(l) { return /hvc1|hev1|hevc/i.test((l && (l.videoCodec || (l.attrs && l.attrs.CODECS))) || ''); }
   function noHevc() { return !!load('tv.nohevc', false); }
-  var noPic = { ch: null, t0: 0, ct: 0, done: false };
+  // quietly, one step after another: the TV's own player (above), then the stream's other versions, then other
+  // links — and if nothing gives a picture: one message that stays, and no sound over an empty screen
+  var noPic = { ch: null, key: '', t0: 0, ct: 0, done: false, at: 0, tried: {} };
   setInterval(function () {
     var ch = current;
-    if (!ch || ch.jfId || ch.radio || (mode !== 'player' && mode !== 'browse')) { noPic.ch = null; return; }
-    if (noPic.ch !== ch) { noPic = { ch: ch, t0: Date.now(), ct: video.currentTime, done: false, tried: {} }; return; }
-    if (noPic.done || nat.on || nat.pending || video.paused || video.readyState < 3) return;
+    if (!ch || ch.jfId || ch.vod || ch.radio || (mode !== 'player' && mode !== 'browse')) { noPic.ch = null; return; }
+    if (noPic.ch !== ch || noPic.src !== srcPos) {
+      noPic = { ch: ch, key: ch.key, src: srcPos, t0: Date.now(), ct: video.currentTime, done: false, at: Date.now(), tried: {} };
+      return;
+    }
+    if (noPic.done || noShow[ch.key] || nat.on || nat.pending || video.paused || video.readyState < 3) return;
+    if (video.currentTime < noPic.ct) noPic.ct = video.currentTime;                      // the stream was opened again
     if (video.currentTime - noPic.ct < 4) return;
     if (video.videoWidth > 0 && framesShown() !== 0) { noPic.done = true; return; }
-    noPic.done = true;
+    if (NV && mode === 'browse') return;                                               // the small preview: nothing to announce
+    if (NV && mode === 'player' && !(nat.tried[ch.key] && Date.now() - nat.tried[ch.key] < 10 * 60000)) { if (liveNative(ch)) return; }
     dlog('no picture on ' + ch.name);
     var lv = hls && hls.levels || [], cur = hls ? hls.levels[hls.currentLevel] || hls.levels[hls.loadLevel] : null;
     var alt = -1;
@@ -3980,12 +4086,19 @@
     if (alt < 0) lv.forEach(function (l, i) { if (!noPic.tried[i] && cur && l.height && l.height < cur.height && (alt < 0 || l.height > lv[alt].height)) alt = i; });
     if (cur && isHevc(cur)) save('tv.nohevc', true);
     if (alt >= 0) {
-      toast('הטלוויזיה לא מציגה את התמונה באיכות הזו — עובר לאיכות שהיא תומכת בה');
-      noPic.tried[alt] = 1; hls.currentLevel = alt; hls.autoLevelCapping = alt; noPic.done = false; noPic.ct = video.currentTime + 3;
+      if (mode === 'player') status('מחפש איכות שהטלוויזיה מציגה…');
+      noPic.tried[alt] = 1; hls.currentLevel = alt; hls.autoLevelCapping = alt; noPic.ct = video.currentTime + 1;
       return;
     }
-    if (order.length > 1 && srcPos < order.length - 1) { toast('אין תמונה — מנסה מקור אחר של הערוץ'); failSource(); return; }
-    if (mode === 'player') toast('הטלוויזיה הזו לא מציגה את התמונה של "' + ch.name + '" (שידור 4K שהיא לא תומכת בו) — יש רק קול');
+    noPic.done = true;
+    if (order.length > 1 && srcPos < order.length - 1) { failSource(); return; }
+    if (mode !== 'player') return;
+    // the same channel without the 4K, if there is one
+    var base = ch.name.replace(/\s*4K\s*$/i, ''), twin = base !== ch.name && all.filter(function (c) { return c.name === base; })[0];
+    killHls(); video.removeAttribute('src'); try { video.load(); } catch (e) {}
+    clearTimeout(stallT);
+    noShow[ch.key] = 'הטלוויזיה לא מצליחה להציג את השידור הזה' + (twin ? ' · אפשר לנסות את ' + twin.name + ' בערוץ ' + twin.num : '');
+    status('');
   }, 1000);
   function framesShown() {
     try { if (video.getVideoPlaybackQuality) return video.getVideoPlaybackQuality().totalVideoFrames; } catch (e) {}

@@ -39,6 +39,11 @@ run "TV: after an update, back on the channel and playing"  "UPDATE_PLAY PASS" p
 run "Samsung: after an update, back on the channel and playing" "UPDATE_PLAY PASS" python3 update_play_test.py tizen 2
 run "Samsung: fast main screen"                          "BROWSE_FAST PASS" python3 browse_fast_test.py tizen
 run "All: surf channels without switching (▲▼ ◀▶ OK)"     "ZS PASS" python3 zs_test.py
+run "Samsung: moving inside a film — quick, picture not covered, nothing lost; brackets in titles" "SEEK PASS" python3 seek_test.py tizen
+run "Android TV: moving inside a film — quick, picture not covered, nothing lost; brackets in titles" "SEEK PASS" python3 seek_test.py android
+run "Samsung: 4K channel → the TV's own player" "LIVE4K PASS" python3 live4k_test.py ok
+run "Samsung: 4K channel nothing can show → one message, no sound over an empty screen" "LIVE4K PASS" python3 live4k_test.py none
+run "TV: Kan library — kinds, summary, whole posters" "KANLOOK PASS" python3 kan_look_test.py
 run "All: many versions meanwhile -> one switch to newest" "UPDATE4 final=V-3000 reloads=1" python3 update4.py
 run "All: what's new lists every version, waits for OK/back" "NOTES PASS" python3 notes_test.py
 run "All: one start is enough to update"                  "fresh start with an update online: UPDATED-2000 2000" python3 update2.py

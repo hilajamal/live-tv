@@ -39,13 +39,13 @@ async def main():
       await pg.keyboard.press('ArrowLeft')
     await pg.keyboard.press('Enter'); await pg.wait_for_timeout(1500)
     rows=await pg.evaluate("()=>[...document.querySelectorAll('#vod .vr h3')].map(h=>h.textContent)")
-    res['rows']=rows; res['plays row first']=bool(rows) and 'הצגות' in rows[0]
-    cat0=await pg.evaluate("JSON.parse(localStorage.getItem('tv.vod.cat5')||'{}')")
+    res['rows']=rows; res['music first, all of it in one row']=bool(rows) and 'מוזיקה והופעות' in rows[0]
+    cat0=await pg.evaluate("JSON.parse(localStorage.getItem('tv.vod.cat6')||'{}')")
     byrow={r['title']:[i['t'] for i in r['items']] for r in cat0.get('rows',[])}
     res['by row']=byrow
-    res['festival tribute in festivals, not concerts']=any('פסטיבל' in t for t in byrow.get('🏆 פסטיבלי זמר',[])) and not any('פסטיבלי הזמר' in t for t in byrow.get('🎤 הופעות וקונצרטים',[]))
-    res['no Eurovision in concerts']=not any('אירוויזיון' in t for t in byrow.get('🎤 הופעות וקונצרטים',[]))
-    res['festival row']=any('אירוויזיון' in r for r in rows); res['shows row']=any('הופעות' in r for r in rows)
+    res['festivals with Eurovision']=all(any(w in t for t in byrow.get('🏆 אירוויזיון ופסטיבלי זמר',[])) for w in ('פסטיבל','אירוויזיון'))
+    res['no Eurovision in music']=not any('אירוויזיון' in t for t in byrow.get('🎵 מוזיקה והופעות',[]))
+    res['plays row']='🎭 הצגות ותיאטרון' in byrow
     # the whole library: other series land in their own row; search finds programmes by name
     await pg.keyboard.press('ArrowUp'); await pg.wait_for_timeout(200)
     res['▲ from first row = search box']=await pg.evaluate("document.querySelector('.vod-search').classList.contains('f')")
@@ -68,12 +68,15 @@ async def main():
     await pg.keyboard.press('Escape'); await pg.wait_for_timeout(600)
     res['back to results']=await pg.evaluate("!document.getElementById('vod').classList.contains('hidden')")
     await pg.evaluate("document.getElementById('vod-q').value=''; document.getElementById('vod-q').dispatchEvent(new Event('input'))"); await pg.wait_for_timeout(500)
-    cat=await pg.evaluate("JSON.parse(localStorage.getItem('tv.vod.cat5')||'{}')")
-    res['other series in their row']=any(r['title'].startswith('🎞') and any(i['t']=='משהו אחר' for i in r['items']) for r in cat.get('rows',[]))
-    res['more-music row (4th)']=[r['title'] for r in cat.get('rows',[])][-1:]==['🎶 עוד מוזיקה מהארכיון']
+    cat=await pg.evaluate("JSON.parse(localStorage.getItem('tv.vod.cat6')||'{}')")
+    res['other series in their row']=any('דרמה' in r['title'] and any(i['t']=='משהו אחר' for i in r['items']) for r in cat.get('rows',[]))
+    res['rest of the music there too']=any(i['t']=='בטברנה' for r in cat.get('rows',[]) if 'מוזיקה' in r['title'] for i in r['items'])
     res['poster title cleaned']=any(i['t']=='בטברנה' for r in cat.get('rows',[]) for i in r['items'])
     await pg.screenshot(path='vod_rows.png')
     await pg.keyboard.press('ArrowUp'); await pg.wait_for_timeout(150); await pg.keyboard.press('ArrowDown'); await pg.wait_for_timeout(150)
+    for _ in range(12):
+      if 'תיאטרון מצולם' in await pg.evaluate("document.querySelector('#vod .vc.f .vt').textContent"): break
+      await pg.keyboard.press('ArrowDown'); await pg.wait_for_timeout(120)
     # OK on "תיאטרון מצולם" → its plays
     await pg.keyboard.press('Enter'); await pg.wait_for_timeout(1500)
     eps=await pg.evaluate("()=>[...document.querySelectorAll('#ve-list .ve-it')].map(e=>e.textContent)")

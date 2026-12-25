@@ -42,9 +42,9 @@ async def main():
           const h=getComputedStyle(document.documentElement).backgroundColor;if(!/rgba\\(0, 0, 0, 0\\)|transparent/.test(h))bad.push('html:'+h);
           return bad.length?bad.join(','):true})()""")
         await pg.screenshot(path='native.png')
-        # OK → time bar: back to the page's player
+        # OK on a channel only the TV player can show: it stays (the page's player has no picture for it)
         await pg.keyboard.press('Enter'); await pg.wait_for_timeout(1500)
-        res['time bar → page player again'] = await ev("!document.body.classList.contains('native') && (window.__nat||window.__av).includes('stop')")
+        res['OK → still on the TV player'] = await ev("document.body.classList.contains('native')")
         await pg.keyboard.press('Escape'); await pg.wait_for_timeout(300); await pg.keyboard.press('Escape'); await pg.wait_for_timeout(800)
         res['back to the list → TV player stopped'] = await ev("!document.body.classList.contains('native')")
         res['errors'] = errs
