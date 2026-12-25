@@ -19,15 +19,14 @@ async def main():
         await pg.route('**/*', route)
         await pg.goto('http://127.0.0.1:8099/app/index.html'); await pg.wait_for_timeout(2500)
         await pg.keyboard.press('Enter'); res = {}
-        toast = ''
-        for _ in range(40):
-            await pg.wait_for_timeout(500)
-            t = await pg.evaluate("document.getElementById('stage-status').textContent")
-            if 'איכות' in t: toast = t; break
-        res['no picture → says so and switches to a version the TV shows'] = 'איכות' in toast
-        await pg.wait_for_timeout(3000)
-        qc = await pg.evaluate("fetch('http://127.0.0.1:8099/jf/__qc').then(r=>r.json())")
-        res['the 720p version is loaded'] = bool(qc.get('lv1'))
+        ok = False
+        for _ in range(60):                                    # the picture comes once the 720p version is what's loaded
+            await pg.wait_for_timeout(400)
+            qc = await pg.evaluate("fetch('http://127.0.0.1:8099/jf/__qc').then(r=>r.json())")
+            if qc.get('lv1'): ok = True; await pg.evaluate("window.__pic=1"); break
+        res['no picture → the 720p version is loaded by itself'] = ok
+        await pg.wait_for_timeout(8000)
+        res['no message left on the screen'] = await pg.evaluate("!/לא מצליחה/.test(document.getElementById('stage-status').textContent)")
         res['still playing'] = await pg.evaluate("!document.getElementById('video').paused")
         res['errors'] = errs
         for k, v in res.items(): print(k, ':', v)
