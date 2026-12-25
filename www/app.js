@@ -1007,14 +1007,17 @@
             av.setDisplayRect(0, 0, 1920, 1080);
             try { av.setDisplayMethod('PLAYER_DISPLAY_MODE_LETTER_BOX'); } catch (e) {}
             av.setListener({
-              onbufferingstart: function () { st.buf = true; },
-              onbufferingcomplete: function () { st.buf = false; },
+              onbufferingstart: function () { st.buf = true; dlog('avplay buffering'); },
+              onbufferingprogress: function (p) { if (p % 25 === 0) dlog('avplay buffer ' + p + '%'); },
+              onbufferingcomplete: function () { st.buf = false; dlog('avplay buffered'); },
               oncurrentplaytime: function (ms) { st.pos = ms / 1000; st.buf = false; if (!framed && ms > 0) { framed = true; window.tvNative('frame'); } },
               onstreamcompleted: function () { st.ended = true; st.playing = false; window.tvNative('ended'); },
               onerror: function (e) { dlog('avplay error ' + e); NV_WHY = 'נגן הטלוויזיה נכשל: ' + e; window.tvNative('error'); },
               onevent: function () {}
             });
+            dlog('avplay open → prepare');
             av.prepareAsync(function () {
+              dlog('avplay prepared');
               try { st.dur = (av.getDuration() || 0) / 1000; } catch (e) {}
               st.ready = true;
               var go = function () { try { av.play(); st.playing = true; } catch (e) { window.tvNative('error'); } };
@@ -1137,8 +1140,11 @@
     if (mode !== 'player' || !ch || ch.vod || ch.jfId || ch.radio || isRadio() || ts || !streamUrl || cuOpen()) { nat.since = 0; return; }
     if (nat.tried[ch.key] && Date.now() - nat.tried[ch.key] < 10 * 60000) return;
     if (video.readyState < 2 || video.paused) { nat.since = 0; return; }
-    if (!nat.since) { nat.since = Date.now(); return; }
-    if (Date.now() - nat.since < 1200) return;
+    if (!nat.since) { nat.since = Date.now(); nat.t0 = video.currentTime; return; }
+    // only when the page's player plays sound but shows no picture (a 4K stream it can't draw): switching players
+    // on a channel that plays fine makes the picture jump, so that never happens
+    if (Date.now() - nat.since < 3000 || video.currentTime - nat.t0 < 2) return;
+    if (video.videoWidth > 0 && framesShown() !== 0) return;
     nat.pending = ch; nat.ch = ch; nat.since = 0;
     try { NV.play(streamUrl, 0); if (NV.full) natPollOn(); } catch (e) { nat.pending = null; }
   }, 400);
@@ -3652,6 +3658,7 @@
   function jfSubFor2(st, sIdx) {
     if (sIdx == null || sIdx < 0) return st;
     var m = (st.streams || []).filter(function (x) { return x.Index === sIdx; })[0];
+    if (m) dlog('subs: ' + (isTextSub(m) ? 'own (text ' + (m.Codec || '') + ')' : 'burned by server (picture ' + (m.Codec || '') + ')'));
     if (isTextSub(m)) { st.sub = { url: jf.s + '/Videos/' + st.id + '/' + (st.ms || st.id) + '/Subtitles/' + sIdx + '/0/Stream.vtt?api_key=' + jf.t, idx: sIdx }; return st; }
     if (m && m.DeliveryUrl && /external/i.test(m.DeliveryMethod || '')) st.sub = { url: m.DeliveryUrl.charAt(0) === '/' ? jf.s + m.DeliveryUrl : m.DeliveryUrl, idx: sIdx };
     return st;
@@ -3661,9 +3668,13 @@
     // the TV's own player takes the film as it is (HEVC/4K, surround sound): the server only repacks it, fast
     var c = direct === 'native' ? { hevc: true, ac3: true, eac3: true } : jfCaps(), hevc = direct && c.hevc, aud = 'aac,mp3' + (c.ac3 ? ',ac3' : '') + (c.eac3 ? ',eac3' : '');
     var prof = { Name: 'Hila TV', MaxStreamingBitrate: br, MaxStaticBitrate: br, MusicStreamingTranscodingBitrate: 384000,
-      DirectPlayProfiles: [], ContainerProfiles: [], CodecProfiles: [], ResponseProfiles: [],
+      DirectPlayProfiles: [], ContainerProfiles: [], ResponseProfiles: [],
+      CodecProfiles: [{ Type: 'Video', Codec: 'h264', Conditions: [
+        { Condition: 'LessThanEqual', Property: 'VideoBitDepth', Value: '8', IsRequired: true },
+        { Condition: 'EqualsAny', Property: 'VideoProfile', Value: 'high|main|baseline|constrained baseline', IsRequired: true },
+        { Condition: 'LessThanEqual', Property: 'VideoLevel', Value: '51', IsRequired: false }] }],
       TranscodingProfiles: [{ Container: hevc ? 'mp4' : 'ts', Type: 'Video', VideoCodec: hevc ? 'hevc,h264' : 'h264', AudioCodec: aud, Context: 'Streaming', Protocol: 'hls',
-        MaxAudioChannels: (c.ac3 || c.eac3) ? '6' : '2', MinSegments: '1', BreakOnNonKeyFrames: true }],
+        MaxAudioChannels: direct === 'native' ? '8' : (c.ac3 || c.eac3) ? '6' : '2', MinSegments: '1', BreakOnNonKeyFrames: true }],
       SubtitleProfiles: [{ Format: 'vtt', Method: 'External' }, { Format: 'srt', Method: 'External' }, { Format: 'ass', Method: 'Encode' }, { Format: 'pgssub', Method: 'Encode' }] };
     return jfReq('POST', '/Items/' + id + '/PlaybackInfo?UserId=' + jf.u + '&IsPlayback=true&AutoOpenLiveStream=true&MaxStreamingBitrate=' + br + '&EnableDirectPlay=false&EnableDirectStream=false&EnableTranscoding=true&AllowVideoStreamCopy=true&AllowAudioStreamCopy=true' + (aIdx != null ? '&AudioStreamIndex=' + aIdx : '') + (sIdx != null ? '&SubtitleStreamIndex=' + sIdx : ''),
       { DeviceProfile: prof, UserId: jf.u, MaxStreamingBitrate: br, PlaySessionId: sess, AudioStreamIndex: aIdx != null ? aIdx : undefined, SubtitleStreamIndex: sIdx != null ? sIdx : undefined }).then(function (r) {
@@ -3940,8 +3951,18 @@
     if (jfWatch.ch !== ch) { jfWatch = { ch: ch, t: ct, at: now, low: jfWatch.ch && jfWatch.ch.jfId === ch.jfId ? jfWatch.low : 0 }; return; }
     if (video.paused && video.readyState >= 3) { jfWatch.at = now; return; }    // paused by the viewer
     if (Math.abs(ct - jfWatch.t) > 0.5) { jfWatch.t = ct; jfWatch.at = now; return; }
-    if (now - jfWatch.at < (ch.jfDirect ? 20000 : 35000)) return;
+    if (now - jfWatch.at < (ch.jfNative ? 60000 : ch.jfDirect ? 25000 : 40000)) return;
     jfWatch.at = now;
+    if (ch.jfNative && !ch.jfNativeConv) {
+      dlog('TV player stuck → converted stream in the TV player'); jfLoad('מכין גרסה מומרת לנגן הטלוויזיה…');
+      var at0 = video.currentTime || 0;
+      jfStream(ch.jfId, ch.jfSess, false, { a: ch.jfA, s: ch.jfS }).then(function (st) {
+        if (current !== ch) return;
+        var c2 = Object.assign({}, ch, { jfDirect: false, jfNativeConv: true, sources: [st.url] }); play(c2, [c2], false); if (at0 > 2) seekWhenReady(c2, at0);
+      }).catch(function () {});
+      return;
+    }
+    if (ch.jfNative) { window.tvNative('error'); return; }
     if (ch.jfDirect) { jfConvert('stuck', false); return; }
     if (jfWatch.low >= 2) return;
     jfWatch.low++; jfBps = Math.max(2e6, (jfBps || 20e6) / 2.5); jfBpsAt = Date.now();
