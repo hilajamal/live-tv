@@ -466,8 +466,8 @@ html.touch #rnow .rn-next{display:block;font-size:12px;margin-top:3px}
 html.touch body.radio #tctrl{top:10px;bottom:auto}
 .hints>span{white-space:nowrap}
 .hints{flex-wrap:nowrap}
-#ver{color:var(--dim);opacity:.7;font-size:17px;white-space:nowrap;margin-inline-start:18px}
-html.touch #ver{order:2;font-size:11px;margin:0 auto 0 8px}
+#ver{color:var(--dim);font-size:26px;font-weight:600;white-space:nowrap;margin-inline-start:18px}
+html.touch #ver{order:2;font-size:14px;margin:0 auto 0 8px}
 
 /* catch-up / time-shift */
 #tsbar{position:absolute;top:18px;left:18px;right:18px;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;z-index:4;pointer-events:none}
