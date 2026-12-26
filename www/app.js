@@ -4386,7 +4386,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
   // ---- signing in from the phone: the TV shows a code, the phone opens a form (c.html) with the server, name and password.
   // The phone signs in to the server itself; what comes back here, through a public message service and locked with the key
   // that is only in the code on the screen, is the server's address and a one-time approval (Quick Connect). Never the password. ----
-  var LINK_RELAY = 'https://ntfy.sh/', link = null;
+  var LINK_RELAYS = ['https://ntfy.sh/', 'https://ntfy.adminforge.de/'], link = null;
   function keyUrl(a) { return btoa(String.fromCharCode.apply(null, a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
   function linkStart() {
     linkStop(); if (!window.nacl) { $('jfs').classList.remove('link'); return; }
@@ -4395,14 +4395,16 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
       var qr = qrcode(0, 'M'); L.url = UPDATE_BASE + 'c.html#' + keyUrl(key); qr.addData(L.url); qr.make();
       $('jfs-lqr').innerHTML = qr.createSvgTag({ cellSize: 8, margin: 2, scalable: true }); $('jfs-lqr').setAttribute('data-url', L.url);
     } catch (e) {}
-    try { if (window.EventSource) { L.es = new EventSource(LINK_RELAY + L.topic + '/sse'); L.es.onmessage = function (e) { linkLine(L, e.data); }; } } catch (e) {}
+    L.es = []; LINK_RELAYS.forEach(function (R) { try { var es = new EventSource(R + L.topic + '/sse'); es.onmessage = function (e) { linkLine(L, e.data); }; L.es.push(es); } catch (e) {} });
     L.iv = setInterval(function () {
       if (link !== L) return; if (Date.now() - L.t0 > 15 * 6e4) { linkStart(); return; }                       // a fresh code every quarter of an hour
-      var x = new XMLHttpRequest(); x.open('GET', LINK_RELAY + L.topic + '/json?poll=1&since=all', true); x.timeout = 8000;
-      x.onload = function () { if (x.status === 200) x.responseText.split('\n').forEach(function (l) { linkLine(L, l); }); }; x.send();
+      LINK_RELAYS.forEach(function (R) {
+        var x = new XMLHttpRequest(); x.open('GET', R + L.topic + '/json?poll=1&since=all', true); x.timeout = 8000;
+        x.onload = function () { if (x.status === 200) x.responseText.split('\n').forEach(function (l) { linkLine(L, l); }); }; x.send();
+      });
     }, 8000);
   }
-  function linkStop() { if (!link) return; clearInterval(link.iv); try { if (link.es) link.es.close(); } catch (e) {} link = null; $('jfs-lqr').innerHTML = ''; $('jfs-lqr').removeAttribute('data-url'); }
+  function linkStop() { if (!link) return; clearInterval(link.iv); link.es.forEach(function (x) { try { x.close(); } catch (e) {} }); link = null; $('jfs-lqr').innerHTML = ''; $('jfs-lqr').removeAttribute('data-url'); }
   function linkLine(L, line) {
     if (link !== L || L.busy || !line) return; var o = null;
     try {
@@ -4415,7 +4417,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
     jfReq('POST', '/Users/AuthenticateWithQuickConnect', { Secret: o.k }, o.s, '').then(function (r) {
       try {
         var n = nacl.randomBytes(24), c = nacl.secretbox(new Uint8Array([123, 34, 111, 107, 34, 58, 49, 125]), n, L.key), b = new Uint8Array(24 + c.length); b.set(n); b.set(c, 24);      // {"ok":1}
-        var y = new XMLHttpRequest(); y.open('POST', LINK_RELAY + L.topic, true); y.send(btoa(String.fromCharCode.apply(null, b)));
+        LINK_RELAYS.forEach(function (R) { var y = new XMLHttpRequest(); y.open('POST', R + L.topic, true); y.send(btoa(String.fromCharCode.apply(null, b))); });
       } catch (e) {}
       save('tv.jf.last', o.s); jfsDone(o.s, String(o.n || ''), r);
     }).catch(function () { L.busy = false; jfsMsg('השרת לא קיבל את האישור. סורקים שוב ומנסים.', true); linkStart(); });

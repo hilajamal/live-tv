@@ -11,8 +11,9 @@ async def main():
         b = await launch(p); res = {}; errs = []
         async def route(r):
             u = r.request.url
-            if 'ntfy.sh' in u:
+            if 'ntfy' in u:
                 t = u.split('/')[3]
+                if not REAL and 'ntfy.sh' in u and r.request.method == 'POST': return await r.abort()      # one service refuses: the other is enough
                 if r.request.method == 'POST': sent.append(r.request.post_data)
                 if REAL: return await r.continue_()
                 if r.request.method == 'POST': box.setdefault(t, []).append(json.dumps({'id': str(len(sent)), 'event': 'message', 'message': r.request.post_data})); return await r.fulfill(body='{}', headers=H)
@@ -45,7 +46,7 @@ async def main():
         res['the phone says so'] = await ph.evaluate("!document.getElementById('done').classList.contains('hide')") and 'מחוברת' in await ph.inner_text('#dt')
         import base64
         raw = ' '.join(sent) + ' '.join(base64.b64decode(x).decode('latin1') for x in sent)
-        res['nothing readable on the way'] = len(sent) == 2 and not any(w in raw for w in (PW, USER, '127.0.0.1', 'Secret', 'http'))
+        res['nothing readable on the way'] = len(sent) >= 2 and not any(w in raw for w in (PW, USER, '127.0.0.1', 'Secret', 'http'))
         # someone else's message on the same subject is ignored
         ok = all(res.values()) and not errs
         for k, v in res.items(): print(k, ':', v)
