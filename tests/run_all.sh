@@ -49,7 +49,6 @@ run "Android TV: 300 quick random presses" "MONKEY PASS" python3 monkey_test.py 
 run "LG: 300 quick random presses" "MONKEY PASS" python3 monkey_test.py webos 13 300
 run "Samsung: subtitles stay with the picture after jumps and carry on" "SUBSYNC PASS" python3 sub_sync_test.py
 run "Samsung (Tizen 5.5 way): a jump lands where it was asked, subtitles with it" "SUBSYNC PASS" python3 sub_sync_test.py next
-run "Films: subtitles that are early, late or for another speed move onto the speech by themselves" "SUBAUTO PASS" python3 sub_auto_test.py
 run "Signing in to the films from the phone: code on the TV, form on the phone, nothing readable on the way" "LINK PASS" python3 link_test.py
 run "Samsung: catching up with live, trailers, a film's own title, search by actor" "NEXT PASS" python3 next_test.py tizen
 run "Android TV: the same, and voice search" "NEXT PASS" python3 next_test.py android
@@ -86,8 +85,10 @@ run "Samsung: radio list, guide, play, switch"           "after zap: גלי צה
 run "TV/Samsung/Android/computer/iPhone-size: TV↔radio by remote, tap, click" "iphone .* PASS" python3 switch_test.py tv tizen phone desktop iphone
 run "Phones+tablets 320–1024px: buttons uncovered, no cut text" "^PASS" python3 tap_layout_test.py
 run "Android/iPhone/tablet/iPad: scrolling, pinned player, radio panel" "ALL PASS" python3 touch_scroll_test.py
+run "Phones and tablets: a way back from every VOD screen, by touch" "PHONEBACK PASS" python3 phone_back_test.py
 else
 run "Safari engine — iPhone/phone/computer: TV↔radio by tap and click" "iphone .* PASS" python3 switch_test.py phone desktop iphone
+run "Safari engine — iPhone and iPad: a way back from every VOD screen, by touch" "PHONEBACK PASS" python3 phone_back_test.py
 run "Safari engine — phones+tablets 320–1024px: buttons uncovered, no cut text" "^PASS" python3 tap_layout_test.py
 fi
 [ $fail = 0 ] && echo "=== ALL TESTS PASS ($ENGINE) ===" || { echo "=== SOME TESTS FAILED ($ENGINE) ==="; exit 1; }

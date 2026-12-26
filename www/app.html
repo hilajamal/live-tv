@@ -105,6 +105,7 @@
     <div id="vod-rows"></div>
     <div class="vod-foot" id="vod-foot">מהארכיון והספרייה החינמיים של כאן · OK צפייה · ▲ חיפוש · חזור יציאה</div>
     <div id="vod-eps" class="hidden"><div class="ve-top"><img id="ve-img" alt="" onerror="this.style.visibility='hidden'" onload="this.style.visibility=''"><div><h3 id="ve-title"></h3><p id="ve-desc"></p></div></div><div id="ve-list"></div></div>
+    <button id="vod-back" type="button"><i>›</i><span class="vb-tv">חזרה לטלוויזיה</span><span class="vb-up">חזרה</span></button>
   </div>
   <div id="jfs" class="hidden"><div class="jfs-box">
     <div class="jfs-top"><h2>חיבור ל-VOD</h2><button class="jfs-x" id="jfs-x">✕</button></div>
@@ -133,9 +134,15 @@
     </div>
   </div>
 
-  <div id="jfload" class="hidden"><img class="jl-bg" id="jl-bg" alt="" style="display:none"><div class="jl-box"><div class="jl-spin"><i></i></div><div id="jl-title"></div><div id="jl-msg"></div><div id="jl-sec"></div><div id="jl-hint"></div><pre id="jl-diag" dir="ltr"></pre><div class="jl-keys">חזור ← ביטול</div></div></div>
+  <div id="jfload" class="hidden"><button id="jl-back" type="button"><i>›</i>חזרה</button><img class="jl-bg" id="jl-bg" alt="" style="display:none"><div class="jl-box"><div class="jl-spin"><i></i></div><div id="jl-title"></div><div id="jl-msg"></div><div id="jl-sec"></div><div id="jl-hint"></div><pre id="jl-diag" dir="ltr"></pre><div class="jl-keys">חזור ← ביטול</div></div></div>
   <div id="jfnext" class="hidden"></div>
   <div id="subs" dir="rtl"></div>
+  <div id="fp" class="hidden">
+    <div class="fp-top"><button data-p="close" aria-label="סגירה"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button><button data-p="pip" class="fp-pip" aria-label="נגן צף"><svg viewBox="0 0 24 24"><path d="M21 11V5H3v14h8M13 14h8v5h-8z"/></svg></button>
+      <i></i><button data-p="start" class="fp-w" aria-label="מההתחלה"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5L9 12l10 7z"/></svg></button><button data-p="lang" class="fp-w" id="fp-lang">שמע וכתוביות</button></div>
+    <div class="fp-mid"><button data-p="back" aria-label="10 שניות אחורה"><svg viewBox="0 0 24 24"><path d="M12 4a8.500 8.500 0 1 1-8 5.500M12 1v6L7.500 4z"/><text x="12" y="16">10</text></svg></button><button data-p="pp" id="fp-pp" aria-label="עצירה והמשך"></button><button data-p="fwd" aria-label="10 שניות קדימה"><svg viewBox="0 0 24 24"><path d="M12 4a8.500 8.500 0 1 0 8 5.500M12 1v6l4.500-3z"/><text x="12" y="16">10</text></svg></button></div>
+    <div class="fp-low"><div id="fp-name"></div><div id="fp-track"><div class="fp-line"><b id="fp-fill"></b></div><div id="fp-knob"><span id="fp-tip"></span></div></div><div class="fp-times"><span id="fp-now"></span><span id="fp-left"></span></div></div>
+  </div>
   <div id="langpick" class="hidden"></div>
   <div id="skip" class="hidden"><kbd>OK</kbd> דלג על הפתיח</div>
   <div id="remind" class="hidden"></div>

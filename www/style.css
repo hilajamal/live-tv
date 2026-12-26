@@ -1150,3 +1150,63 @@ html.touch #apkup{position:fixed}html.touch #apkup .au-box{width:auto;margin:14p
 #cu-num:empty{display:none}
 #vod-mic .ic{margin:0;display:block;width:30px;height:30px}#vod-mic{display:flex;align-items:center;justify-content:center}#vod-mic.hidden{display:none}
 #jfs:not(.link) .jfs-type{display:none}
+
+/* phones & tablets have no back key: a way out of the library, a programme's page and a film that is loading */
+#vod-back,#jl-back{display:none}
+html.touch #vod-back,html.touch #jl-back{display:flex;align-items:center;position:fixed;z-index:9;top:calc(6px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));height:44px;padding:0 18px 0 20px;border-radius:22px;
+  background:#3a1426;border:1px solid rgba(232,176,122,.45);color:#fff;font:700 16px/1 inherit;font-family:inherit;box-shadow:0 4px 14px rgba(0,0,0,.5)}
+#vod-back i,#jl-back i{font-style:normal;font-size:26px;line-height:1;margin-left:8px;margin-top:-4px}
+#vod-back .vb-up,#vod-eps:not(.hidden) ~ #vod-back .vb-tv{display:none}
+#vod-eps:not(.hidden) ~ #vod-back .vb-up{display:inline}
+html.touch #vod,html.touch #vod.jf,html.touch #vod-eps{padding-top:calc(58px + env(safe-area-inset-top))}
+#jl-back{pointer-events:auto}
+#jfload.mini #jl-back{display:none!important}
+html.touch body.jfl #tctrl,html.touch body.jfl #tsbar{visibility:hidden}
+html.touch #vod.jf .vod-search{flex:none;width:auto}
+html.touch #vod.jf .vod-head{padding:4px 0 6px;gap:12px}
+html.touch #vod-tabs{flex:none}
+html.touch .vod-set{margin:0;align-self:flex-start;font-size:16px;padding:8px 16px}
+html.touch .vod-set small{font-size:15px}
+/* a film's buttons: all of them inside a narrow screen, and the time below them */
+html.touch body.player.cu #tctrl{left:16px;flex-wrap:wrap}
+html.touch body.player #tsbar{top:calc(8px + env(safe-area-inset-top))}
+html.touch body.player.cu #stage.ctrl #tsbar{top:calc(130px + env(safe-area-inset-top))}
+/* in the player on phones and tablets the picture lies over the page (z 50): what belongs on it goes above */
+html.touch #subs{z-index:52}
+html.touch #skip,html.touch #jfnext{z-index:54}
+html.touch #jfload{z-index:56}
+html.touch #langpick,html.touch #vod-ask{z-index:58}
+html.touch #jl-title{padding:0 14px;box-sizing:border-box;max-width:100vw}
+
+/* ===== a film on a phone or tablet: its own controls — a bar to drag, pause in the middle, 10 seconds either way ===== */
+#fp.hidden,body.jfl #fp,body.pip #fp{display:none}
+#fp{position:fixed;top:0;right:0;bottom:0;left:0;z-index:53;pointer-events:none;color:#fff;display:flex;flex-direction:column;justify-content:space-between;opacity:0;transition:opacity .2s;
+  background:linear-gradient(rgba(0,0,0,.6),transparent 26%,transparent 60%,rgba(0,0,0,.78));
+  padding:calc(12px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left))}
+#fp.on{opacity:1}
+#fp.on button,#fp.on #fp-track{pointer-events:auto}
+#fp button{height:46px;min-width:46px;padding:0 11px;border-radius:23px;border:1px solid rgba(255,255,255,.2);background:rgba(40,40,44,.72);color:#fff;font-family:inherit;font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:center}
+#fp button:active{background:var(--accent)}
+#fp svg{width:24px;height:24px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block}
+#fp svg text{fill:#fff;stroke:none;font-size:7.500px;font-weight:700;text-anchor:middle}
+.fp-top{display:flex;align-items:center}.fp-top button{margin-left:10px}.fp-top i{flex:1}.fp-top .fp-w{margin:0 10px 0 0}
+html:not(.pip-ok) .fp-pip,#fp-lang.na{display:none!important}
+.fp-mid{position:absolute;top:50%;left:0;right:0;transform:translateY(-50%);display:flex;direction:ltr;align-items:center;justify-content:center}
+.fp-mid button{margin:0 16px}
+#fp .fp-mid button{width:58px;height:58px;border-radius:50%;padding:0;border:0;background:rgba(0,0,0,.35)}
+#fp .fp-mid svg{width:38px;height:38px;stroke-width:1.500}
+#fp #fp-pp{width:74px;height:74px}#fp #fp-pp svg{width:44px;height:44px;fill:#fff}
+#fp-name{font-size:18px;font-weight:700;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 6px #000}
+#fp-track{position:relative;height:44px;direction:ltr;touch-action:none;margin:0 8px}
+.fp-line{position:absolute;left:0;right:0;top:19px;height:6px;border-radius:3px;background:rgba(255,255,255,.3);overflow:hidden}
+#fp-fill{display:block;height:100%;width:0;background:#fff}
+#fp-knob{position:absolute;top:12px;width:20px;height:20px;margin-left:-10px;border-radius:50%;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.6);pointer-events:none}
+#fp.drag #fp-knob{top:8px;width:28px;height:28px;margin-left:-14px;background:var(--accent2,#e8b07a)}
+#fp.drag .fp-line{top:17px;height:10px;border-radius:5px}
+#fp-tip{display:none;position:absolute;bottom:38px;left:50%;transform:translateX(-50%);background:#fff;color:#1a0a10;border-radius:10px;padding:5px 12px;font-size:20px;font-weight:800;white-space:nowrap}
+#fp.drag #fp-tip{display:block}
+#fp.drag .fp-mid{visibility:hidden}
+.fp-times{display:flex;justify-content:space-between;direction:ltr;font-size:14px;margin:-4px 8px 0;color:rgba(255,255,255,.85);font-variant-numeric:tabular-nums}
+html.touch body.filmt #tctrl,html.touch body.filmt #osd,html.touch body.filmt #tsbar{display:none}
+html.touch body.fp-on #subs{bottom:calc(122px + env(safe-area-inset-bottom))}
+#fp.drag #fp-name{visibility:hidden}

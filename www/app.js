@@ -2806,12 +2806,54 @@
       else if (t === 'pip') { togglePip(); return; }
       showCtrl(); return;
     }
+    if (fpHere()) { if ($('fp').classList.contains('on') && !video.paused) fpHide(); else fpShow(); return; }
     if (mode === 'player') { showOSD(); showCtrl(); }
     else if (isTouch) { if (current) showCtrl(); else { var f = focusedChannel(); if (f) { setMuted(false); play(f, rows[focus.r].items, false); } } }
     else { var g = current || focusedChannel(); if (g) enterPlayer(g, currentList || rows[focus.r].items); }
   });
   var ctrlT;
   function showCtrl() { stage.classList.add('ctrl'); clearTimeout(ctrlT); ctrlT = setTimeout(function () { stage.classList.remove('ctrl'); }, 4000); }
+
+  // ---------- a film on a phone or tablet: a bar to drag, pause in the middle, 10 seconds either way ----------
+  var fpT = null, fpDrag = false, fpPP = '';
+  function fpHere() { return isTouch && mode === 'player' && !!(current && current.vod); }
+  function fpShow() { $('fp').classList.add('on'); document.body.classList.add('fp-on'); fpPaint(); fpArm(); }
+  function fpHide() { clearTimeout(fpT); fpDrag = false; $('fp').classList.remove('on', 'drag'); document.body.classList.remove('fp-on'); }
+  function fpArm() { clearTimeout(fpT); fpT = setTimeout(function () { if (fpDrag || video.paused || scrub != null) fpArm(); else fpHide(); }, 4000); }
+  function fpPaint() {
+    var here = fpHere(), el = $('fp');
+    if (document.body.classList.contains('filmt') !== here) { document.body.classList.toggle('filmt', here); el.classList.toggle('hidden', !here); if (here) fpShow(); else fpHide(); }
+    if (!here || !el.classList.contains('on')) return;
+    var d = video.duration, ok = d > 0 && d < 1e6, t = scrub != null ? scrub : video.currentTime || 0, pc = (ok ? Math.max(0, Math.min(100, t / d * 100)) : 0) + '%', pp = video.paused ? 'M7 4l13 8-13 8z' : 'M6 4h4v16H6zM14 4h4v16h-4z';
+    $('fp-fill').style.width = pc; $('fp-knob').style.left = pc;
+    $('fp-now').textContent = fmtClock(t); $('fp-left').textContent = ok ? '-' + fmtClock(d - t) : ''; $('fp-tip').textContent = fmtClock(t);
+    $('fp-name').textContent = current.name || ''; $('fp-lang').classList.toggle('na', !cuAvail('lang'));
+    if (pp !== fpPP) { fpPP = pp; $('fp-pp').innerHTML = '<svg viewBox="0 0 24 24"><path d="' + pp + '"/></svg>'; }
+  }
+  function fpAt(e) { var r = $('fp-track').getBoundingClientRect(), d = video.duration || 0; scrub = Math.max(0, Math.min(d - 2, (e.clientX - r.left) / r.width * d)); fpPaint(); }
+  function fpStep(sec) {                                         // several taps add up; one jump once they stop
+    var d = video.duration || 0; if (!(d > 0)) return;
+    scrub = Math.max(0, Math.min(d - 2, (scrub != null ? scrub : video.currentTime || 0) + sec)); fpPaint(); clearTimeout(scrubT); scrubT = setTimeout(function () { scrubGo(); fpPaint(); }, 450);
+  }
+  if (isTouch) {
+    setInterval(fpPaint, 250); video.addEventListener('pause', fpPaint); video.addEventListener('playing', fpPaint);
+    $('fp').addEventListener('click', function (e) {
+      var b = e.target.closest && e.target.closest('[data-p]'), a = b && b.getAttribute('data-p'); if (!a) return;
+      e.stopPropagation(); fpArm();
+      if (a === 'close') { fpHide(); exitVodPlayer(); fpPaint(); }
+      else if (a === 'pp') { togglePause(); fpPaint(); }
+      else if (a === 'back') fpStep(-10);
+      else if (a === 'fwd') fpStep(10);
+      else if (a === 'start') { scrub = 0; scrubGo(); fpPaint(); }
+      else if (a === 'lang') { fpHide(); langOpen(); }
+      else if (a === 'pip') togglePip();
+    });
+    var fpTr = $('fp-track');
+    fpTr.addEventListener('pointerdown', function (e) { if (!(video.duration > 0)) return; e.preventDefault(); clearTimeout(scrubT); fpDrag = true; try { fpTr.setPointerCapture(e.pointerId); } catch (x) {} $('fp').classList.add('drag'); fpAt(e); });
+    fpTr.addEventListener('pointermove', function (e) { if (fpDrag) fpAt(e); });
+    fpTr.addEventListener('pointerup', function (e) { if (!fpDrag) return; fpAt(e); fpDrag = false; $('fp').classList.remove('drag'); scrubGo(); fpPaint(); fpArm(); });
+    fpTr.addEventListener('pointercancel', function () { fpDrag = false; scrub = null; $('fp').classList.remove('drag'); fpPaint(); fpArm(); });
+  }
 
   // ---------- TV guide (EPG) ----------
   // Israeli channels: schedules come from FreeTV's public guide. The channel list is fetched live and matched
@@ -3652,6 +3694,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
     if (fromStart) { var m = vodPos(); delete m[a.ch.key]; save('tv.vodpos', m); }
     startEpisode(a.ch, fromStart ? 0 : a.p.t);
   }
+  ['vod-back', 'jl-back'].forEach(function (id) { $(id).addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); window.tvBack(); }); });
   $('vod-ask').addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('button');
     if (b) askChoose(+b.getAttribute('data-v')); else if (e.target.id === 'vod-ask') askClose();
@@ -3691,6 +3734,8 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
   }
   $('vod').addEventListener('click', function (e) {
     var vc = e.target.closest && e.target.closest('.vc'), ve = e.target.closest && e.target.closest('.ve-it');
+    var tb = e.target.closest && e.target.closest('.vt-tab[data-tab]');
+    if (tb && vodSrc === 'jf') { vodR = -1; vodC = 0; jfTab(tb.getAttribute('data-tab')); vodTop = jfTabIdx(); renderVod(); $('vod').scrollTop = 0; return; }          // by finger or mouse
     if (vc) { vodR = +vc.getAttribute('data-r'); vodC = +vc.getAttribute('data-c'); vodOK(); }
     else if (ve) { vodE = +ve.getAttribute('data-i'); renderEps(); playEpisode(vodEps[vodE]); }
     else if (e.target.closest && e.target.closest('.je-tab[data-s]')) {
@@ -4222,7 +4267,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
   setInterval(function () {
     var ch = current;
     if (!ch || !ch.jfSub || !subCues.length || mode !== 'player') { subPaint(''); return; }
-    var t = ssTime(video.currentTime - subShift), txt = '';
+    var t = video.currentTime - subShift, txt = '';
     for (var i = 0; i < subCues.length; i++) { var c = subCues[i]; if (t >= c.a && t <= c.b) { txt = (txt ? txt + '\n' : '') + c.t; } else if (c.a > t) break; }
     subPaint(txt);
   }, 200);
@@ -4327,11 +4372,12 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
       play(ch2, [ch2], false); if (at > 2) seekWhenReady(ch2, at);
     }).catch(function () { jfLoadOff(); toast('השרת לא הצליח להחליף'); });
   }
-  function jfLoadOff() { jfL.on = false; jfL.t0 = 0; $('jfload').classList.add('hidden'); }
+  function jfLoadOff() { jfL.on = false; jfL.t0 = 0; $('jfload').classList.add('hidden'); document.body.classList.remove('jfl'); }
   function jfLoadPaint() {
     var el = $('jfload'), asking = !$('vod-ask').classList.contains('hidden');
     el.classList.toggle('hidden', !jfL.on || asking);
     el.classList.toggle('mini', jfL.on && jfL.t0 - jumpedAt < 5000 && Date.now() - jfL.t0 < 12000 && mode === 'player');   // a jump inside the film: don't cover the picture
+    document.body.classList.toggle('jfl', jfL.on && !asking && !el.classList.contains('mini'));
     if (!jfL.on) return;
     var sec = Math.floor((Date.now() - jfL.t0) / 1000);
     $('jl-msg').textContent = jfL.msg;
@@ -4367,7 +4413,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
     vodBusy = true; jfL.title = name; jfL.ct = 0; var jbg = $('jl-bg'), ju = it.bg || it.img || ''; jbg.style.display = ju ? '' : 'none'; if (ju && jbg.getAttribute('src') !== ju) jbg.src = ju; jfLoad('בודק את מהירות החיבור לשרת…');
     jfStream(id, sess, direct, { it: it }).then(function (st) {
       vodBusy = false;
-      var ch = { key: 'jf:' + jf.u + ':' + id, jfNative: nativeOk, jfIt: it, fromMain: fromMain, jfSub: st.sub || null, jfAudio: st.audio || [], jfSubs: st.subs || [], jfA: st.a, jfS: st.s, jfMs: st.ms, jfHow: st.how, jfSrc: st.src, jfRate: st.rate, jfId: id, jfSess: st.sess, jfDirect: nativeOk ? st.direct : direct, name: name, logo: it.img, cats: [], sources: [st.url], quality: '', flags: [], num: '', vod: true, prog: vodProg ? vodProg.t : 'VOD' };
+      var ch = { key: 'jf:' + jf.u + ':' + id, jfNative: nativeOk, jfIt: it, fromMain: fromMain, jfSub: st.sub || null, jfAudio: st.audio || [], jfSubs: st.subs || [], jfA: st.a, jfS: st.s, jfMs: st.ms, jfHow: st.how, jfSrc: st.src, jfId: id, jfSess: st.sess, jfDirect: nativeOk ? st.direct : direct, name: name, logo: it.img, cats: [], sources: [st.url], quality: '', flags: [], num: '', vod: true, prog: vodProg ? vodProg.t : 'VOD' };
       var saved = vodPos()[ch.key];
       if (!saved && it.jf.pos > 20) saved = { t: Math.floor(it.jf.pos), d: 0 };          // stopped elsewhere (another Jellyfin app)
       if (st.heb) toast('🔊 מדובב לעברית'); else if (st.s >= 0) toast('💬 כתוביות בעברית');
@@ -5062,7 +5108,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
     var tv = (/Tizen [\d.]+|Web0S|Android [\d.]+|iPhone OS [\d_]+|Windows|Mac OS X/.exec(navigator.userAgent) || ['?'])[0];
     return ['Hila TV ' + verText() + ' · ' + tv + ' · ' + (NV ? NV.kind : 'web'), new Date().toLocaleString('he-IL'), 'מסך: ' + mode + (ch ? ' · ' + ch.name + (ch.num ? ' (' + ch.num + ')' : '') : ''),
       ch ? 'נגן: ' + (nat.on ? 'טלוויזיה' : 'רגיל') + ' · ' + (video.videoWidth || 0) + 'x' + (video.videoHeight || 0) + ' · מצב ' + video.readyState + (video.paused ? ' מושהה' : '') + (ch.jfHow ? ' · ' + ch.jfHow : '') : '', '—']
-      .concat(ch && ch.jfSub ? ['כתוביות: ' + ch.jfSub.idx + ' · סנכרון ' + (ssSaid || '-') + ' ' + ssAuto + (ssRate ? ' ×' + ssRate.toFixed(4) : '') + (subShift ? ' ידני ' + subShift : ''), '—'] : []).concat(dbg.slice(-16).reverse().filter(function (l) { return !/v:waiting|buffer \d/.test(l); }).map(clean)).filter(Boolean).join('\n').slice(0, 640);
+      .concat(dbg.slice(-14).map(clean)).filter(Boolean).join('\n').slice(0, 640);
   }
   function reportShow() {
     var t = reportText(), url = UPDATE_BASE + 'r.html#' + b64u(t); if (url.length > 950) url = UPDATE_BASE + 'r.html#' + b64u(t.slice(0, 480));
@@ -5126,117 +5172,9 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
   subApply();
   function subOpts() {
     return SUBOPT.map(function (o) { return { n: o[1] + ': ' + o[2][subSet[o[0]]], act: function () { subSet[o[0]] = (subSet[o[0]] + 1) % o[2].length; save('tv.subs', subSet); subApply(); } }; })
-      .concat([{ n: 'להקדים חצי שנייה', act: function () { subNudge(-0.5); } }, { n: 'לאחר חצי שנייה', act: function () { subNudge(0.5); } }]);
+      .concat([{ n: 'להקדים חצי שנייה', act: function () { subShift -= 0.5; } }, { n: 'לאחר חצי שנייה', act: function () { subShift += 0.5; } }]);
   }
-  function subNudge(x) { subShift += x; if (current && current.jfId) { var m = load('tv.jf.nudge', {}) || {}; m[ssKey(current)] = subShift; save('tv.jf.nudge', m); } }
-  function subShiftText() { return !subShift && ssSaid && current && current.jfSub ? '(סנכרון: ' + ssSaid + ')' : subShift ? 'סנכרון: ' + (subShift > 0 ? 'מאוחר ב-' : 'מוקדם ב-') + Math.abs(subShift) + ' שנ׳' : ''; }
-
-  // ---- subtitles that find their own place ----
-  // 100 numbers a second: how much sound there is in the range of a voice, against its surroundings
-  function ssSound(x, sr) {
-    var hop = Math.round(sr / 100), n = Math.floor(x.length / hop), E = new Float32Array(n), i, j, k = 0;
-    var bq = function (f, hp) { var w = 2 * Math.PI * f / sr, c = Math.cos(w), al = Math.sin(w) / 1.414, a0 = 1 + al, b1 = hp ? -(1 + c) : 1 - c; return [Math.abs(b1) / 2 / a0, b1 / a0, Math.abs(b1) / 2 / a0, -2 * c / a0, (1 - al) / a0]; };
-    var h = bq(300, true), l = bq(3000, false), h1 = 0, h2 = 0, l1 = 0, l2 = 0;
-    var part = function (to) { for (; i < to; i++) {
-      var s = 0;
-      for (j = 0; j < hop; j++) { var v = x[k++], y = h[0] * v + h1; h1 = h[1] * v - h[3] * y + h2; h2 = h[2] * v - h[4] * y; var z = l[0] * y + l1; l1 = l[1] * y - l[3] * z + l2; l2 = l[2] * y - l[4] * z; s += z * z; }
-      E[i] = Math.log(s / hop + 1e-9);
-    } };
-    i = 0; return new Promise(function (ok) { (function go() { part(Math.min(n, i + 400)); if (i < n) setTimeout(go, 12); else ok(E); })(); });      // a little at a time: the remote must not feel it
-  }
-  function ssNorm(E) {                                                              // against the 30 seconds around it
-    var n = E.length, P = new Float64Array(n + 1), Q = new Float64Array(n + 1), o = new Float32Array(n), i, W = 1500;
-    for (i = 0; i < n; i++) { P[i + 1] = P[i] + E[i]; Q[i + 1] = Q[i] + E[i] * E[i]; }
-    for (i = 0; i < n; i++) { var a = Math.max(0, i - W), b = Math.min(n, i + W), m = (P[b] - P[a]) / (b - a), sd = Math.sqrt(Math.max(.05, (Q[b] - Q[a]) / (b - a) - m * m)); o[i] = Math.max(-2, Math.min(2, (E[i] - m) / sd)); }
-    return o;
-  }
-  // cues: seconds from the beginning of the sound. How much later (+) or earlier (-) they should be shown
-  function ssFind(cues, E, range) {
-    var N = ssNorm(E), n = N.length, P = new Float64Array(n + 1), i, d, R = Math.round(range * 100), S1 = [], S2 = [], S = [];
-    for (i = 0; i < n; i++) P[i + 1] = P[i] + N[i];
-    var C = cues.map(function (c) { return [Math.round(c.a * 100), Math.round(c.b * 100)]; }).filter(function (c) { return c[0] > R + 100 && c[1] < n - R - 100 && c[1] > c[0]; });
-    if (C.length < 12) return null;
-    for (d = -R; d <= R; d++) {
-      var ins = 0, len = 0, on = 0;
-      for (i = 0; i < C.length; i++) { var a = C[i][0] + d, b = C[i][1] + d; ins += P[b] - P[a]; len += b - a; on += (P[a + 40] - P[a]) / 40 - (P[a - 5] - P[a - 45]) / 40; }
-      S1.push(ins / len); S2.push(on / C.length);
-    }
-    var z = function (A) { var m = 0, q = 0; A.forEach(function (v) { m += v; }); m /= A.length; A.forEach(function (v) { q += (v - m) * (v - m); }); q = Math.sqrt(q / A.length) || 1; return A.map(function (v) { return (v - m) / q; }); };
-    S1 = z(S1); S2 = z(S2); var best = 0, two = -9;
-    for (i = 0; i < S1.length; i++) { S.push(S1[i] + S2[i]); if (S[i] > S[best]) best = i; }
-    for (i = 0; i < S.length; i++) if (Math.abs(i - best) > 80 && S[i] > two) two = S[i];
-    return { d: (best - R) / 100, sure: S[best] - two, top: S[best], n: C.length };
-  }
-  // the film's own sound, a few minutes of it, small and mono, from the server; read only as far as needed
-  function ssFetch(ch, at, sec) {
-    var sess = 'ss' + Math.random().toString(36).slice(2, 12), dev = jfDev + '-ss';
-    var u = jf.s + '/Audio/' + ch.jfId + '/stream.mp3?static=false&mediaSourceId=' + (ch.jfMs || ch.jfId) + '&deviceId=' + encodeURIComponent(dev) + '&playSessionId=' + sess + '&audioCodec=mp3&audioBitRate=48000&audioChannels=1&maxAudioChannels=1&audioSampleRate=16000' +
-      (ch.jfA != null ? '&audioStreamIndex=' + ch.jfA : '') + '&startTimeTicks=' + Math.round(at * 1e7) + '&api_key=' + jf.t + '&ApiKey=' + jf.t;
-    var end = function () { jfReq('DELETE', '/Videos/ActiveEncodings?deviceId=' + encodeURIComponent(dev) + '&playSessionId=' + sess).catch(function () {}); };
-    var want = sec * 6000, parts = [], have = 0, t0 = Date.now(), ab = window.AbortController ? new AbortController() : null;
-    return fetch(u, ab ? { signal: ab.signal } : {}).then(function (r) {
-      if (!r.ok || !r.body || !r.body.getReader) throw new Error('sound ' + r.status);
-      var rd = r.body.getReader();
-      return (function more() {
-        return rd.read().then(function (x) {
-          if (x.value) { parts.push(x.value); have += x.value.length; }
-          if (current !== ch && !(current && current.jfId === ch.jfId)) { rd.cancel(); throw new Error('left'); }
-          if (x.done || have >= want || Date.now() - t0 > 90000) { if (!x.done) { try { rd.cancel(); if (ab) ab.abort(); } catch (e) {} } return; }
-          return more();
-        });
-      })();
-    }).then(function () {
-      end(); if (have < 6000 * 60) throw new Error('little sound ' + have);
-      var b = new Uint8Array(have), o = 0; parts.forEach(function (p) { b.set(p, o); o += p.length; });
-      dlog('sync: sound ' + Math.round(have / 1024) + ' KB in ' + ((Date.now() - t0) / 1000).toFixed(1) + 's');
-      var C = window.OfflineAudioContext || window.webkitOfflineAudioContext, c = new C(1, 16000, 16000);
-      return new Promise(function (ok, no) { var p = c.decodeAudioData(b.buffer, ok, no); if (p && p.then) p.then(ok, no); });
-    }, function (e) { end(); throw e; });
-  }
-  // which minutes to listen to: where most is said, not more of the server's disk than needed (a big 4K file: fewer minutes)
-  function ssWindow(cues, from, to, sec) {
-    var best = null, top = -1, t, i, n;
-    for (t = Math.max(0, from); t + sec <= Math.max(to, from + sec); t += 30) { n = 0; for (i = 0; i < cues.length; i++) if (cues[i].a >= t && cues[i].a < t + sec) n++; if (n > top) { top = n; best = t; } }
-    return best;
-  }
-  var ssAuto = 0, ssRate = 0, ssFor = '', ssBusy = '', ssSaid = '';
-  function ssKey(ch) { return ch.jfId + ':' + (ch.jfSub ? ch.jfSub.idx : ''); }
-  function ssTime(t) { return t - ssAuto - ssRate * t; }                             // film time → the time inside the subtitle file
-  function ssApply(k, r) { if (ssFor !== k) subShift = (load('tv.jf.nudge', {}) || {})[k] || 0; ssFor = k; ssAuto = r ? r.d : 0; ssRate = r && r.k || 0; subShown = null; }
-  function ssCheck() {
-    var ch = current;
-    if (!ch || !ch.jfSub || !subCues.length || jfSubFor !== ch.jfSub || mode !== 'player') return;
-    var k = ssKey(ch), all = load('tv.jf.sync', {}) || {};
-    if (ssFor !== k) { ssApply(k, all[k]); if (all[k]) { ssSaid = 'שמור'; dlog('sync: known ' + all[k].d); return; } ssSaid = ''; }
-    if (all[k] || ssBusy === k || ch.ssTried === k || (video.currentTime || 0) < 1 || jfL.on || !window.fetch) return;
-    if (!ch.ssT0) ch.ssT0 = Date.now(); if (Date.now() - ch.ssT0 < 6000) return;                // the film itself first
-    ch.ssTried = k; ssBusy = k; ssSaid = 'בודק…';
-    var cues = subCues.slice(), rate = (ch.jfRate || 2e7), sec = Math.max(180, Math.min(420, Math.round(1.6e10 / rate))), dur = video.duration || cues[cues.length - 1].b, t0 = Date.now();
-    var one = function (from, to) {
-      var at = ssWindow(cues, from, to, sec); if (at == null) return Promise.resolve(null);
-      return ssFetch(ch, at, sec).then(function (buf) {
-        return ssSound(buf.getChannelData(0), buf.sampleRate); }).then(function (E) {
-        var r = ssFind(cues.map(function (c) { return { a: c.a - at, b: c.b - at }; }), E, 30);
-        if (r) { r.at = at + sec / 2; dlog('sync: ' + Math.round(at) + 's+' + sec + ' → ' + r.d.toFixed(2) + ' sure ' + r.sure.toFixed(1) + ' (' + r.n + ')'); } return r;
-      });
-    };
-    var good = function (r) { return r && r.sure >= 1.8; };                          // on 25 old films: never wrong from 1.5 up
-    // two places, far apart: the same difference → a shift; a growing one → the file was made for another speed
-    one(dur * 0.08, dur * 0.45).then(function (a) {
-      return one(dur * 0.55, dur * 0.92).then(function (b) {
-        var r = null;
-        if (a && b && Math.abs(a.d - b.d) < 0.25 && a.sure > 0.3 && b.sure > 0.3) r = { d: (a.d * a.sure + b.d * b.sure) / (a.sure + b.sure), k: 0 };      // two places say the same
-        else if (good(a) && good(b)) { var kk = (b.d - a.d) / (b.at - a.at); r = Math.abs(b.d - a.d) < 0.35 ? { d: (a.d + b.d) / 2, k: 0 } : Math.abs(kk) < 0.06 ? { d: a.d - kk * a.at, k: kk } : null; }
-        else if (good(a) || good(b)) r = { d: (good(a) ? a : b).d, k: 0 };
-        if (!r) { ssSaid = 'לא נמצא'; dlog('sync: not sure, left as it is'); return; }
-        r.d = Math.round(r.d * 100) / 100; r.at = Date.now();
-        var m = load('tv.jf.sync', {}) || {}, ks; m[k] = r; ks = Object.keys(m); if (ks.length > 200) { ks.sort(function (x, y) { return m[x].at - m[y].at; }); ks.slice(0, ks.length - 200).forEach(function (q) { delete m[q]; }); } save('tv.jf.sync', m);
-        ssSaid = 'אוטומטי'; dlog('sync: ' + r.d + (r.k ? ' and ' + r.k.toFixed(5) + ' a second' : '') + ' in ' + Math.round((Date.now() - t0) / 1000) + 's');
-        if (current && ssKey(current) === k) { ssApply(k, r); if (Math.abs(r.d) >= 0.2 || r.k) toast('הכתוביות סונכרנו לדיבור'); }
-      });
-    }).catch(function (e) { ssSaid = 'לא נמצא'; dlog('sync: ' + (e && e.message || e)); }).then(function () { ssBusy = ''; });
-  }
-  setInterval(ssCheck, 1000);
+  function subShiftText() { return subShift ? 'סנכרון: ' + (subShift > 0 ? 'מאוחר ב-' : 'מוקדם ב-') + Math.abs(subShift) + ' שנ׳' : ''; }
 
   // ================= 1.3: catching up with the broadcast, trailers, voice search, a film's own title, the card that grows =================
   // ---------- behind the live broadcast: a little faster until it is reached ----------
