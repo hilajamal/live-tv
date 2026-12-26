@@ -4426,7 +4426,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
     if ($('vod').classList.contains('hidden')) { mode = 'browse'; applyFocus(); } else { mode = 'vod'; renderVod(); }
   }
   function jfsMsg(m, bad) { var el = $('jfs-msg'); el.textContent = m || ''; el.classList.toggle('bad', !!bad); }
-  function jfsPaint() { var els = jfsEls(); els.forEach(function (e, i) { e.classList.toggle('f', i === jfs.f && !isTouch); }); }
+  function jfsPaint() { [].forEach.call($('jfs').querySelectorAll('.f'), function (e) { e.classList.remove('f'); }); var els = jfsEls(); els.forEach(function (e, i) { e.classList.toggle('f', i === jfs.f && !isTouch); }); }
   function jfsKey(k) {
     var n = jfsEls().length;
     if (k === K.DOWN || k === K.LEFT) jfs.f = Math.min(n - 1, jfs.f + 1);

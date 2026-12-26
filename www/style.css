@@ -1175,3 +1175,4 @@ html.touch #apkup{position:fixed}html.touch #apkup .au-box{width:auto;margin:14p
 #grow{position:fixed;z-index:60;border-radius:18px;overflow:hidden;background:#1d0a12;pointer-events:none;will-change:transform,opacity}#grow img{width:100%;height:100%;object-fit:contain}#grow.pic img{object-fit:cover}
 #cu-num:empty{display:none}
 #vod-mic .ic{margin:0;display:block;width:30px;height:30px}#vod-mic{display:flex;align-items:center;justify-content:center}#vod-mic.hidden{display:none}
+#jfs:not(.link) .jfs-type{display:none}

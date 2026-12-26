@@ -31,6 +31,7 @@ async def main():
         await key('Enter'); await pg.wait_for_timeout(500)
         vis = lambda sel: ev("!document.querySelector('%s').classList.contains('hidden')" % sel)
         res['not connected yet: VOD opens the sign-in screen'] = await vis('#jfs')
+        res['the code for the phone comes first'] = await ev("!!document.querySelector('#jfs-lqr svg') && !document.getElementById('jfs-url').offsetParent"); await ev("document.querySelector('[data-f=type]').click()"); await pg.wait_for_timeout(200)
         foc = lambda: ev("document.querySelector('#jfs .f')?.dataset.f")
         res['focus starts on the server address'] = (await foc()) == 'url'
         await key('Enter'); await pg.wait_for_timeout(200)
@@ -174,6 +175,7 @@ async def main():
             if await ev("document.querySelector('.top-btn.focus')?.dataset.action") == 'jf': break
             await key('ArrowLeft'); await pg.wait_for_timeout(80)
         await key('Enter'); await pg.wait_for_timeout(400)
+        await ev("document.querySelector('[data-f=type]').click()"); await pg.wait_for_timeout(200)
         res['address remembered for next time'] = (await ev("document.getElementById('jfs-url').value")) == SRV
         await ev("document.getElementById('jfs-user').value='omri';document.getElementById('jfs-pass').value='nope'")
         await ev("document.querySelector('[data-f=login]').click()"); await pg.wait_for_timeout(1500)
