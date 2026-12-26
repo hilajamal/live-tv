@@ -45,6 +45,7 @@ async def main():
             await pg.wait_for_timeout(300); good = good and not await ev(vis)
             if name == 'package 3': good = good and str(await ev("window.__apk")).endswith('tv.apk')
             if name[:3] == 'new': good = good and await ev("window.__rm===1 && localStorage.getItem('tv.favs')==='[\"Keshet12.il\"]'")
+            if name == 'package 3': await ev('window.tvResume()'); await pg.wait_for_timeout(3500); good = good and await ev(vis) and 'להמשיך' in await ev("document.getElementById('au-go').textContent"); await key('Enter'); await pg.wait_for_timeout(500)   # the installer closed without installing
             if name == 'package 3': await pg.reload(); await pg.wait_for_timeout(7000); good = good and await ev(vis); await key('Escape')   # tried, Android closed the app: it goes on from there at once
             await pg.reload(); await pg.wait_for_timeout(14000); good = good and not await ev(vis)      # not again on the same day
         ok = ok and good and not errs; print(name, '| shown:', got, '|', 'ok' if good else 'BAD', errs[:1]); await ctx.close()

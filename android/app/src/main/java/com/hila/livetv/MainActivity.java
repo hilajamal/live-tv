@@ -237,6 +237,7 @@ public class MainActivity extends Activity {
         }
     }
 
+    void apkFailed() { js("window.tvApkFailed && window.tvApkFailed()"); }
     private void js(String code) { web.evaluateJavascript(code, null); }
 
     // ---------- floating window (picture-in-picture) ----------

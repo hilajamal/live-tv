@@ -4674,11 +4674,11 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
   window.tvCheckUpdate = function () { lastCheck = 0; checkUpdate(); };
   window.tvUpdateReady = function () { return updateReady; };
   window.tvApplyUpdate = function () { if (mode === 'browse') applyUpdate(); };
-  window.tvResume = function () { if (handedOff && window.tvBgReturn) window.tvBgReturn(); else if (current && !document.hidden) { if (!awayAt) awayAt = lastSeen; freshAfterAway(); } resumedAt = Date.now(); cameBack = true; if (updateReady) applyUpdate(); else { lastCheck = 0; checkUpdate(); } };
+  window.tvResume = function () { apkBack(); if (handedOff && window.tvBgReturn) window.tvBgReturn(); else if (current && !document.hidden) { if (!awayAt) awayAt = lastSeen; freshAfterAway(); } resumedAt = Date.now(); cameBack = true; if (updateReady) applyUpdate(); else { lastCheck = 0; checkUpdate(); } };
   // ---- Android: a newer package (the TV's own player etc.). Asked for by Hila, Dec 2026: her father's and brother's TVs by OK alone.
   // The new package has a name of its own (com.hila.tv), so it goes on beside the old one whatever key that was signed with;
   // on its first run it takes over the favourites and offers to remove the old app. Samsung and LG never need any of this. ----
-  var apkAsk = null, apkQuiet = 0, APK_URL = 'https://hilajamal.github.io/live-tv/tv.apk';
+  var apkAsk = null, apkQuiet = 0, apkTried = false, APK_URL = 'https://hilajamal.github.io/live-tv/tv.apk';
   var AND = window.AndroidApp || null, oldShell = !AND && location.protocol === 'file:' && /Android.*; wv\)/.test(navigator.userAgent);   // the first packages had no bridge at all
   var MOVE = ['tv.favs', 'tv.recent', 'tv.remind', 'tv.subs', 'tv.vodpos', 'tv.settings'];                                             // (the VOD sign-in is not among them)
   function apkCan() { return !!(AND && AND.installApk); }
@@ -4699,6 +4699,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
         l: ['לוחצים OK, וההורדה מתחילה', 'אם המכשיר מבקש לאפשר התקנה: נכנסים להגדרות, מאשרים את Hila TV, ופותחים שוב את האפליקציה', 'לוחצים "התקנה" ואז "פתיחה"'], n: 'המועדפים עוברים לבד. ל-VOD מתחברים שוב.', b: 'OK — להתקין עכשיו' }
       : { t: 'Hila TV חדשה מחכה לכם', s: 'סרטים שנפתחים מהר, הרצה מהירה ו-4K. מתקינים פעם אחת, בלי להסיר כלום.',
         l: [(isTouch ? 'פותחים בדפדפן:' : 'פותחים את האפליקציה Downloader ומקלידים:') + '<u dir="ltr">hilajamal.github.io/live-tv/tv.apk</u>', 'לוחצים "התקנה" ואז "פתיחה"'], n: 'אחרי ההתקנה מסמנים שוב את המועדפים ומתחברים ל-VOD.', b: 'OK — הבנתי' };
+    if (what === 'new' && apkCan() && Date.now() - (+localStorage.getItem('tv.apk.try') || 0) < 36e5) { T.t = 'עוד רגע מסיימים'; T.s = 'ההתקנה עוד לא הושלמה. לוחצים OK וממשיכים.'; T.n = 'כבר הותקנה? סוגרים כאן ופותחים את Hila TV החדשה ממסך הבית.'; T.b = 'OK — להמשיך'; }
     apkAsk = what; $('au-t').textContent = T.t; $('au-s').textContent = T.s; $('au-n').textContent = T.n; $('au-go').textContent = T.b;
     $('au-l').innerHTML = T.l.map(function (x) { return '<li>' + x + '</li>'; }).join(''); $('au-l').style.display = T.l.length ? '' : 'none';
     $('apkup').classList.remove('hidden');
@@ -4709,12 +4710,15 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
     var what = apkAsk; apkAsk = null; $('apkup').classList.add('hidden');
     var acts = go && (what === 'old' || apkCan());
     // put off: tomorrow. Tried: Android closes the app when it is allowed to install, so the next opening goes on from here at once
-    var again = acts && what === 'new'; save('tv.apk.later', again ? 0 : Date.now()); localStorage.setItem('tv.apk.try', again ? String(Date.now()) : '0'); if (acts) apkQuiet = Date.now() + 5 * 6e4;
+    var again = acts && what === 'new'; save('tv.apk.later', again ? 0 : Date.now()); localStorage.setItem('tv.apk.try', again ? String(Date.now()) : '0'); if (acts) apkQuiet = Date.now() + 5 * 6e4; apkTried = again;
     if (!acts) return;
     if (what === 'old') { try { AND.removeOld(); } catch (e) {} return; }
     apkPack(); toast('מוריד… עוד רגע המכשיר ישאל אם להתקין');
     try { AND.installApk(APK_URL); } catch (e) {}
   }
+  // back from Android's installer and still the old app: go on at once (a new app never comes back here)
+  function apkBack() { if (!apkTried) return; apkTried = false; apkQuiet = 0; setTimeout(apkCheck, 1500); }
+  window.tvApkFailed = function () { toast('ההורדה נקטעה. מנסים שוב'); apkBack(); };
   function apkPack() {                                                             // favourites and settings, left on the clipboard for the new app
     try {
       var o = {}; MOVE.forEach(function (k) { var v = localStorage.getItem(k); if (v) o[k] = v; });
