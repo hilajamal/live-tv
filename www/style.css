@@ -1094,6 +1094,8 @@ body.player:not(.radio) #stage:not(.playing):not(.late) #stage-logo,body.player:
 .ic{width:1.15em;height:1.15em;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.2em;margin-left:.45em}
 .top-btn .ic{margin:0;width:26px;height:26px;display:block}
 html.touch .top-btn .ic{width:16px;height:16px}
+/* the picture's box changes size at once: an animated one is heavy, and hides the TV player behind it for a moment */
+html:not(.touch) #hero #stage{transition:none}
 /* sport today */
 .spcard{background:linear-gradient(160deg,#17543c,#0b2a1f)}.card.spcard .shd{display:block;position:absolute;top:0;right:0;bottom:0;left:0;z-index:1;background:linear-gradient(0deg,rgba(6,20,14,.95) 12%,rgba(6,20,14,.2) 70%)}
 .spcard .sp-t,.spcard .sp-c{position:absolute;z-index:2;top:12px;font-size:18px;font-weight:700;line-height:1.2}.spcard .sp-t{right:12px;background:rgba(6,20,14,.75);padding:3px 10px;border-radius:8px}.spcard.now .sp-t{background:var(--accent)}.spcard .sp-c{left:12px;padding:3px 0;text-shadow:0 1px 6px #000}

@@ -60,7 +60,7 @@ async def main():
         n = await go_home(); await pg.wait_for_timeout(600)
         s = await ev(STATE)
         if n < 0 or s['focus'] != 1: bad.append('home without one focused card: %s' % s); await pg.screenshot(path='monkey_stuck.png')
-        if await ev("document.body.classList.contains('radio')"): await pg.keyboard.press('g'); await pg.wait_for_timeout(900)      # it may have ended on the radio list
+        if await ev("document.body.classList.contains('radio')"): await pg.keyboard.press('r'); await pg.wait_for_timeout(900)      # it may have ended on the radio list
         for _ in range(12): await pg.keyboard.press('ArrowUp'); await pg.wait_for_timeout(60)
         await pg.keyboard.press('ArrowDown'); await pg.wait_for_timeout(900)
         await pg.keyboard.press('1'); await pg.keyboard.press('2'); await pg.wait_for_timeout(5500)

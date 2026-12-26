@@ -31,7 +31,7 @@ async def main():
         ev = pg.evaluate; key = pg.keyboard.press; res = {}; w = pg.wait_for_timeout
         # the card grows, and nothing of it stays
         await ev("window.__g=0;new MutationObserver(m=>m.forEach(x=>x.addedNodes.forEach(n=>{if(n.id==='grow')window.__g++}))).observe(document.body,{childList:true})")
-        await key('Enter'); await w(900); res['the card grows into the player and goes'] = await ev("window.__g===%d && !document.getElementById('grow') && document.body.classList.contains('player')" % (1 if KIND == 'android' else 0))
+        await key('Enter'); await w(900); res['the card grows into the player and goes'] = await ev("window.__g===%d && !document.getElementById('grow') && document.body.classList.contains('player')" % (0 if KIND == 'webos' else 1))
         # catching up
         await w(2000); await key('s'); await w(5000); await key('Escape'); await w(300)
         if not await ev("document.body.classList.contains('player')"): await key('Enter'); await w(1500); await key('s'); await w(5000)
