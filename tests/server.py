@@ -56,6 +56,12 @@ class H(http.server.SimpleHTTPRequestHandler):
         self.send_header('Access-Control-Allow-Headers','Authorization, X-Emby-Authorization, X-Emby-Token, Content-Type'); self.end_headers()
     # a small Jellyfin media server: two libraries (films, series), Quick Connect and user/password sign-in
     QC={'polls':0}
+    @staticmethod
+    def tile():
+        from PIL import Image, ImageDraw; import io
+        im=Image.new('RGB',(3200,1800)); d=ImageDraw.Draw(im)
+        for i in range(18): x,y=i%10*320,i//10*180; d.rectangle((x,y,x+319,y+179),fill=(20+i*12,60,200-i*10)); d.text((x+140,y+80),str(i),fill=(255,255,255))
+        o=io.BytesIO(); im.save(o,'PNG'); return o.getvalue()
     PNG=None
     @staticmethod
     def poster():                            # a plain poster picture, made once
@@ -113,6 +119,9 @@ class H(http.server.SimpleHTTPRequestHandler):
         def mov(i): return {'Id':'M%d'%i,'Name':'סרט מספר %d'%i,'Type':'Movie','ProductionYear':1985+i if i<=7 else 2000+i,'Genres':['Action'] if i<=8 else ['Comedy'] if i<=11 else ['Drama'],'ProductionLocations':['Israel'] if 12<=i<=19 else ['United States of America'],'CommunityRating':5+i*0.2,'RunTimeTicks':6e10,'Overview':'תקציר של סרט %d'%i,'ImageTags':{'Primary':'t'},'MediaType':'Video','IsFolder':False,'UserData':{'PlayedPercentage':40 if i==3 else 0,'PlaybackPositionTicks':600000000 if i==3 else 0}}
         def ser(i): return {'Id':'S%d'%i,'Name':'סדרה %d'%i,'Type':'Series','ProductionYear':2010+i,'Overview':'סדרה','ImageTags':{'Primary':'t'},'IsFolder':True,'UserData':{}}
         def ep(i): return {'Id':'E%d'%i,'Name':'שם הפרק %d'%i,'Type':'Episode','SeriesName':'סדרה 1','ParentIndexNumber':1,'IndexNumber':i,'ImageTags':{'Primary':'t'},'MediaType':'Video','IsFolder':False,'UserData':{'Played':i<=2}}
+        if p.startswith('/MediaSegments/'): return out({'Items':[]})
+        if 'Trickplay' in self.path and p.startswith('/Users/U1/Items/'): i=p.split('/')[-1]; return out({'Id':i,'Trickplay':{i:{'320':{'Width':320,'Height':180,'TileWidth':10,'TileHeight':10,'ThumbnailCount':18,'Interval':10000,'Bandwidth':1}}}})
+        if '/Trickplay/' in p: H.QC['trick']=self.path; self.send_response(200); self.send_header('Content-Type','image/png'); b=H.tile(); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b); return
         if p=='/Users/U1/Views': return out({'Items':[{'Id':'vm','Name':'סרטים','CollectionType':'movies'},{'Id':'vt','Name':'סדרות','CollectionType':'tvshows'},{'Id':'vmu','Name':'מוזיקה','CollectionType':'music'}]})
         if p=='/Users/U1/Items/Resume': return out({'Items':[mov(3)]})
         if p=='/Shows/NextUp': return out({'Items':[ep(3)]})

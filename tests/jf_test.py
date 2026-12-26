@@ -63,7 +63,7 @@ async def main():
         allrows = await ev("(()=>{return document.getElementById('vod-rows').innerText})()")
         res['rows ok'] = any('להמשיך' in r for r in rows) and any('הפרק הבא' in r for r in rows) and 'מוזיקה' not in allrows
         await key('ArrowUp'); await pg.wait_for_timeout(150); await key('ArrowLeft'); await pg.wait_for_timeout(300)
-        res['tabs: home / films / series (films tab chosen)'] = await ev("document.querySelector('.vt-tab.on')?.textContent || ''") == '🎬 סרטים'
+        res['tabs: home / films / series (films tab chosen)'] = await ev("document.querySelector('.vt-tab.on')?.textContent || ''") == 'סרטים'
         await key('ArrowDown'); await pg.wait_for_timeout(200)
         mrows = []
         for _ in range(25):

@@ -1,0 +1,19 @@
+name: Nightly channel check
+on:
+  schedule: [{ cron: '37 1 * * *' }]
+  workflow_dispatch:
+permissions: { contents: write }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get -qq update && sudo apt-get -qq install -y ffmpeg >/dev/null
+      - run: python3 tools/check_channels.py health.json | tee -a "$GITHUB_STEP_SUMMARY"; test ${PIPESTATUS[0]} -eq 0
+        shell: bash
+      - name: Put the result where the TVs read it (branch "health", one file, no history)
+        run: |
+          mkdir out && cp health.json out/ && cd out && git init -q -b health && git add health.json
+          git -c user.name=hila-tv -c user.email=hila-tv@users.noreply.github.com commit -qm "channel check"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" health

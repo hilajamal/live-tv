@@ -49,7 +49,7 @@ async def main():
         s = await pic(); res['live preview plays where you stop'] = s['playing']
         await pg.wait_for_timeout(2000)
         below = await pg.evaluate("""(()=>{const a=document.querySelector('.row.active'),cs=[...a.querySelectorAll('.card')],i=cs.indexOf(a.querySelector('.card.focus'));
-            const n=a.nextElementSibling,c=n&&n.querySelectorAll('.card');return c&&c.length?+c[Math.min(i,c.length-1)].querySelector('.name').textContent.split(' ').pop():-1})()""")
+            const n=a.nextElementSibling,c=n&&n.querySelectorAll('.card'),x=c&&c.length?c[Math.min(i,c.length-1)]:null;return x?+(x.querySelector('.sp-c')||x.querySelector('.name')).textContent.split(' ').pop():-1})()""")
         side = await num() + 1
         res['neighbours made ready: right/left, then the row below'] = side in REQ and below in REQ
         # hold an arrow: nothing is started for the channels passed on the way
