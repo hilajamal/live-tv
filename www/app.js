@@ -1207,7 +1207,7 @@
     var i = a + 1 < L.length && L[a + 1] - t < t - L[a] ? a + 1 : a;
     if (cur != null && t > cur + 1) while (i < L.length - 1 && L[i] <= cur + 0.5) i++;
     if (cur != null && t < cur - 1) while (i > 0 && L[i] >= cur - 0.5) i--;
-    return Math.max(0, L[i]) + 0.02;                                               // a hair after it: rounding must not fall back to the one before
+    return Math.max(0.001, Math.floor(L[i] * 1000) / 1000);                          // exactly there: a hair after it, and the player goes on to the next one (seen on a Tizen 5.5)
   }
   function buildNV() {
     try {
