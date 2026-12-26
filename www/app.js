@@ -1092,6 +1092,123 @@
   // While it plays, the page's <video> element reports the TV player's time, length and state, so the time bar,
   // resume, subtitles and the rest work unchanged.
   var NV_WHY = '';
+  // ---- where a film can really be entered ----
+  // Samsung's player lands a jump on the nearest full picture (every few seconds), but its clock goes on from the moment
+  // that was asked for: from then on the subtitles are early by the difference. So the list of full pictures is read from
+  // the file itself (its index: a few small reads), and jumps are asked for exactly there. Clock and picture then agree.
+  var KF = {}, kfOrder = [];
+  function kfKey(u) { return String(u).split('?')[0]; }
+  function kfRead(u, from, len, cb) {
+    var x = new XMLHttpRequest(), done = false, fin = function (v) { if (done) return; done = true; cb(v); };
+    x.open('GET', u, true); x.responseType = 'arraybuffer'; x.timeout = 12000; x.setRequestHeader('Range', 'bytes=' + from + '-' + (from + len - 1));
+    x.onreadystatechange = function () { if (x.readyState === 2 && x.status !== 206) { fin(null); try { x.abort(); } catch (e) {} } };      // the whole film instead of a piece: no
+    x.onload = function () { fin(x.response ? new Uint8Array(x.response) : null); }; x.onerror = x.ontimeout = function () { fin(null); };
+    x.send();
+  }
+  function kfUint(b, p, n) { var v = 0; for (var i = 0; i < n; i++) v = v * 256 + b[p + i]; return v; }
+  // MKV: id and size of the element at p
+  function ebml(b, p) {
+    if (p + 2 > b.length) return null;
+    var n = 1, m = 0x80; while (n <= 4 && !(b[p] & m)) { n++; m >>= 1; } if (n > 4 || p + n >= b.length) return null;
+    var id = kfUint(b, p, n), q = p + n, k = 1; m = 0x80; while (k <= 8 && !(b[q] & m)) { k++; m >>= 1; } if (k > 8 || q + k > b.length) return null;
+    var s = b[q] & (m - 1), all = s === m - 1; for (var i = 1; i < k; i++) { if (b[q + i] !== 255) all = false; s = s * 256 + b[q + i]; }
+    return { id: id, p: q + k, size: all ? Infinity : s, end: q + k + (all ? Infinity : s) };
+  }
+  function ebmlEach(b, p, end, fn) { var e; while (p < end && (e = ebml(b, p))) { if (fn(e) === false) return; p = e.end; } }
+  function kfMkv(u, cb) {
+    kfRead(u, 0, 131072, function (b) {
+      if (!b) { cb(null); return; }
+      var seg = 0, scale = 1e6, track = 0, cues = 0, more = 0;
+      var heads = function (b, e, base) { ebmlEach(b, e.p, Math.min(e.end, b.length), function (s) {
+        if (s.id !== 0x4DBB) return; var id = 0, pos = 0;
+        ebmlEach(b, s.p, s.end, function (x) { if (x.id === 0x53AB) id = kfUint(b, x.p, x.size); if (x.id === 0x53AC) pos = kfUint(b, x.p, x.size); });
+        if (id === 0x1C53BB6B) cues = base + pos; if (id === 0x114D9B74) more = base + pos;
+      }); };
+      ebmlEach(b, 0, b.length, function (e) { if (e.id === 0x18538067) { seg = e.p; return false; } });
+      if (!seg) { cb(null); return; }
+      ebmlEach(b, seg, b.length, function (e) {
+        if (e.id === 0x114D9B74) heads(b, e, seg);
+        else if (e.id === 0x1549A966) ebmlEach(b, e.p, Math.min(e.end, b.length), function (x) { if (x.id === 0x2AD7B1) scale = kfUint(b, x.p, x.size); });
+        else if (e.id === 0x1654AE6B) ebmlEach(b, e.p, Math.min(e.end, b.length), function (t) { if (t.id !== 0xAE) return; var n = 0, ty = 0; ebmlEach(b, t.p, Math.min(t.end, b.length), function (x) { if (x.id === 0xD7) n = kfUint(b, x.p, x.size); if (x.id === 0x83) ty = b[x.p]; }); if (ty === 1 && !track) track = n; });
+        else if (e.id === 0x1C53BB6B) cues = cues || e.p - 12;
+        else if (e.id === 0x1F43B675) return false;
+      });
+      var read = function () {
+        kfRead(u, cues, 262144, function (c) {
+          var off = 0, e = c && ebml(c, 0); if (e && e.id !== 0x1C53BB6B) { for (off = 0; off < 16 && !(e && e.id === 0x1C53BB6B); off++) e = ebml(c, off); }
+          if (!e || e.id !== 0x1C53BB6B) { cb(null); return; }
+          var parse = function (c) {
+            var L = []; ebmlEach(c, e.p, Math.min(e.end, c.length), function (q) {
+              if (q.id !== 0xBB || q.end > c.length) return; var t = -1, tr = 0;
+              ebmlEach(c, q.p, q.end, function (x) { if (x.id === 0xB3) t = kfUint(c, x.p, x.size); if (x.id === 0xB7) ebmlEach(c, x.p, x.end, function (y) { if (y.id === 0xF7 && (!tr || kfUint(c, y.p, y.size) === track)) tr = kfUint(c, y.p, y.size); }); });
+              if (t >= 0 && (!track || !tr || tr === track)) L.push(t * scale / 1e9);
+            }); cb(L);
+          };
+          if (e.end <= c.length || c.length < 262144) parse(c); else if (e.size > 8e6) cb(null); else kfRead(u, cues, Math.ceil(e.end), function (d) { if (d) parse(d); else cb(null); });
+        });
+      };
+      if (cues) read(); else if (more) kfRead(u, more, 4096, function (h) { var e = h && ebml(h, 0); if (e) heads(h, e, seg); if (cues) read(); else cb(null); }); else cb(null);
+    });
+  }
+  // MP4: the picture track's sync samples, with their times
+  function kfMp4(u, cb) {
+    var box = function (b, p) { if (p + 8 > b.length) return null; var s = kfUint(b, p, 4), h = 8; if (s === 1) { s = kfUint(b, p + 8, 8); h = 16; } return { t: String.fromCharCode(b[p + 4], b[p + 5], b[p + 6], b[p + 7]), p: p + h, end: s ? p + s : Infinity, size: s }; };
+    var kids = function (b, x) { var o = {}, p = x.p, k; while (p < x.end && (k = box(b, p)) && k.size !== 0) { (o[k.t] = o[k.t] || []).push(k); p = k.end; } return o; };
+    var find = function (at, n) {
+      if (n > 12) { cb(null); return; }
+      kfRead(u, at, 16, function (b) {
+        var x = b && box(b, 0); if (!x || !x.size) { cb(null); return; }
+        if (x.t !== 'moov') { find(at + x.end, n + 1); return; }
+        if (x.size > 12e6) { cb(null); return; }
+        kfRead(u, at, x.size, function (m) { var L = null; try { L = m && table(m); } catch (e) {} cb(L); });
+      });
+    };
+    var table = function (b) {
+      var L = null, mv = kids(b, box(b, 0)), mscale = 1000; if (mv.mvhd) mscale = kfUint(b, mv.mvhd[0].p + (b[mv.mvhd[0].p] ? 20 : 12), 4);
+      (mv.trak || []).forEach(function (tk) {
+        if (L) return; var t = kids(b, tk), md = kids(b, t.mdia[0]), hd = md.hdlr[0].p; if (String.fromCharCode(b[hd + 8], b[hd + 9], b[hd + 10], b[hd + 11]) !== 'vide') return;
+        var mh = md.mdhd[0].p, ts = kfUint(b, mh + (b[mh] ? 20 : 12), 4), st = kids(b, kids(b, md.minf[0]).stbl[0]); if (!st.stss) return;
+        var shift = 0;                                                           // the edit list: what of the track is shown, and from when
+        if (t.edts) { var el = kids(b, t.edts[0]).elst; if (el) { var q = el[0].p, v = b[q], n = kfUint(b, q + 4, 4), r = q + 8; for (var i = 0; i < n; i++) { var d = kfUint(b, r, v ? 8 : 4), mt = v ? kfUint(b, r + 8, 8) : kfUint(b, r + 4, 4), empty = v ? b[r + 8] === 255 : mt === 4294967295; if (empty) shift += d / mscale; else { shift -= mt / ts; break; } r += v ? 20 : 12; } } }
+        var want = {}, s = st.stss[0].p, ns = kfUint(b, s + 4, 4), S = []; for (var j = 0; j < ns; j++) S.push(kfUint(b, s + 8 + j * 4, 4) - 1);
+        var run = function (x, fn) { var p = x.p, n = kfUint(b, p + 4, 4), at = 0, k = 0; for (var i = 0; i < n && k < S.length; i++) { var c = kfUint(b, p + 8 + i * 8, 4), dv = kfUint(b, p + 12 + i * 8, 4); while (k < S.length && S[k] < at + c) { fn(k, S[k] - at, dv); k++; } at += c; fn(-1, c, dv); } };
+        var T = [], acc = 0; run(st.stts[0], function (k, n, d) { if (k < 0) acc += n * d; else T[k] = acc + n * d; });
+        if (st.ctts) run(st.ctts[0], function (k, n, d) { if (k >= 0) T[k] += d > 2147483647 ? d - 4294967296 : d; });
+        L = T.map(function (x) { return x / ts + shift; });
+      });
+      return L;
+    };
+    find(0, 0);
+  }
+  // the repacked / converted stream: the beginnings of its pieces
+  function kfHls(u, cb, deep) {
+    var x = new XMLHttpRequest(); x.open('GET', u, true); x.timeout = 12000; x.onerror = x.ontimeout = function () { cb(null); };
+    x.onload = function () {
+      var t = x.responseText || '', L = [], at = 0;
+      if (/#EXT-X-STREAM-INF/.test(t) && !deep) { var l = t.split('\n').filter(function (s) { return s.trim() && s.charAt(0) !== '#'; })[0]; if (l) kfHls(new URL(l.trim(), u).href, cb, true); else cb(null); return; }
+      t.replace(/#EXTINF:([\d.]+)/g, function (m, d) { L.push(at); at += +d; return m; }); cb(L);
+    }; x.send();
+  }
+  function kfLoad(u) {
+    var k = kfKey(u), e = KF[k]; if (e) return e;
+    e = KF[k] = { list: null, done: false, wait: [] }; kfOrder.push(k); if (kfOrder.length > 4) delete KF[kfOrder.shift()];
+    var t0 = Date.now(), fin = function (L) {
+      if (e.done) return; e.done = true; e.list = L && L.length > 1 ? L.sort(function (a, b) { return a - b; }) : null;
+      dlog('film index: ' + (e.list ? e.list.length + ' places' : 'none') + ' in ' + (Date.now() - t0) + ' ms'); e.wait.forEach(function (f) { f(); }); e.wait = [];
+    };
+    try { if (/\.m3u8/i.test(k)) kfHls(u, fin); else if (/\.mkv$/i.test(k)) kfMkv(u, fin); else if (/\.mp4$/i.test(k)) kfMp4(u, fin); else fin(null); } catch (er) { fin(null); }
+    return e;
+  }
+  function kfWhen(u, ms, cb) { var e = kfLoad(u), over = false, go = function () { if (!over) { over = true; cb(); } }; if (e.done) go(); else { e.wait.push(go); setTimeout(go, ms); } }
+  // the place to ask for instead of second t; a jump forward never lands behind where we are, nor one back ahead of it
+  function kfSnap(u, t, cur) {
+    var L = (KF[kfKey(u)] || {}).list; if (!L) return t;
+    var a = 0, b = L.length - 1; while (a < b) { var m = (a + b + 1) >> 1; if (L[m] <= t) a = m; else b = m - 1; }
+    var i = a + 1 < L.length && L[a + 1] - t < t - L[a] ? a + 1 : a;
+    if (cur != null && t > cur + 1) while (i < L.length - 1 && L[i] <= cur + 0.5) i++;
+    if (cur != null && t < cur - 1) while (i > 0 && L[i] >= cur - 0.5) i--;
+    return Math.max(0, L[i]) + 0.02;                                               // a hair after it: rounding must not fall back to the one before
+  }
   function buildNV() {
     try {
       if (window.AndroidApp && AndroidApp.nAvail && AndroidApp.nAvail()) {
@@ -1104,12 +1221,12 @@
       }
       var av = window.webapis && webapis.avplay;
       if (av) {
-        var st = { pos: 0, dur: 0, playing: false, buf: false, ready: false, ended: false, w: 0, h: 0 }, framed = false, ses = 0, sk = false, skNext = null;
-        var obj = document.getElementById('avplayer');
+        var st = { pos: 0, dur: 0, playing: false, buf: false, ready: false, ended: false, w: 0, h: 0 }, framed = false, ses = 0, sk = false, skNext = null, src = '';
+        var obj = document.getElementById('avplayer'), land = null, landed = function (t) { land = t; };
         return { kind: 'tizen', full: true,
           play: function (u, at, live) {
             try { av.stop(); av.close(); } catch (e) {}
-            sk = false; skNext = null;
+            sk = false; skNext = null; src = live ? '' : u; if (src) kfLoad(src);
             st = { pos: at || 0, dur: 0, playing: false, buf: true, ready: false, ended: false, w: 0, h: 0 }; framed = false;
             if (obj) obj.style.display = 'block';
             var me = ++ses, mine = function () { return me === ses; };          // late answers from an earlier stream are ignored
@@ -1128,7 +1245,7 @@
                 // its memory is full and it still doesn't start: it can't play this form of the film — don't wait for nothing
                 if (!st.ready) setTimeout(function () { if (mine() && !st.ready) { dlog('avplay hangs after buffering'); window.tvNative('error'); } }, 5000);
               },
-              oncurrentplaytime: function (ms) { if (!mine() || sk) return; st.pos = ms / 1000; st.buf = false; if (!framed && ms > 0) { framed = true; window.tvNative('frame'); } },
+              oncurrentplaytime: function (ms) { if (!mine() || sk) return; if (land != null) { dlog('avplay clock after the jump ' + (ms / 1000).toFixed(2) + ' (asked ' + land.toFixed(2) + ')'); land = null; } st.pos = ms / 1000; st.buf = false; if (!framed && ms > 0) { framed = true; window.tvNative('frame'); } },
               onstreamcompleted: function () { if (!mine()) return; st.ended = true; st.playing = false; window.tvNative('ended'); },
               onerror: function (e) { if (!mine()) return; dlog('avplay error ' + e); NV_WHY = 'נגן הטלוויזיה נכשל: ' + e; window.tvNative('error'); },
               onevent: function () {}
@@ -1138,10 +1255,14 @@
               if (!mine()) return;
               dlog('avplay prepared');
               try { st.dur = (av.getDuration() || 0) / 1000; } catch (e) {}
-              st.ready = true;
-              if (st.at) at = st.at;
               var go = function () { try { av.play(); st.playing = true; } catch (e) { window.tvNative('error'); } };
-              if (at > 1) av.seekTo(Math.floor(at * 1000), go, go); else go();
+              var begin = function () {
+                if (!mine()) return; st.ready = true; if (st.at) at = st.at;
+                if (!(at > 1)) { go(); return; }
+                var to = src ? kfSnap(src, at) : at; st.pos = to; dlog('avplay start at ' + at.toFixed(1) + ' → ' + to.toFixed(2)); landed(to);
+                if (to > 0.5) av.seekTo(Math.floor(to * 1000), go, go); else go();
+              };
+              if (src && (at > 1 || st.at)) kfWhen(src, 2500, begin); else begin();
               try {
                 var info = av.getCurrentStreamInfo() || [];
                 info.forEach(function (x) { if (x.type === 'VIDEO') { var e = JSON.parse(x.extra_info || '{}'); st.w = +e.Width || 0; st.h = +e.Height || 0; } });
@@ -1153,7 +1274,9 @@
           pause: function (p) { try { if (p) av.pause(); else av.play(); st.playing = !p; } catch (e) {} },
           // one jump at a time: a jump asked for while another is on its way waits for it (AVPlay refuses it otherwise)
           seek: function (t) {
-            t = Math.max(1, t); st.pos = t;
+            t = Math.max(1, t);
+            if (st.ready && src) { var was = null; try { was = av.getCurrentTime() / 1000; } catch (e) {} var to = kfSnap(src, t, was); dlog('avplay jump to ' + t.toFixed(1) + ' → ' + to.toFixed(2)); t = to; landed(t); }
+            st.pos = t;
             if (!st.ready) { st.at = t; return; }                                    // still opening: it will start there                                  // second 0 can't be asked for
             if (sk) { skNext = t; return; }
             var me = ses, self = this, over = false, fin = function () {

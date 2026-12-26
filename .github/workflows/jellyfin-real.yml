@@ -31,6 +31,9 @@ jobs:
       - name: Set up the server
         working-directory: tests
         run: python3 real_jf_setup.py
+      - name: Small reads from a film's own file
+        working-directory: tests
+        run: python3 range_check.py
       - name: Signing in from the phone, through the real message service
         working-directory: tests
         run: |

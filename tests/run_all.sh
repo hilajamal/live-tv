@@ -47,6 +47,7 @@ run "Android TV: films — pictures on the bar, skip intro, subtitles to taste" 
 run "Samsung: 300 quick random presses — no error, no hang, always a way home" "MONKEY PASS" python3 monkey_test.py tizen 11 300
 run "Android TV: 300 quick random presses" "MONKEY PASS" python3 monkey_test.py android 12 300
 run "LG: 300 quick random presses" "MONKEY PASS" python3 monkey_test.py webos 13 300
+run "Samsung: subtitles stay with the picture after jumps and carry on" "SUBSYNC PASS" python3 sub_sync_test.py
 run "Signing in to the films from the phone: code on the TV, form on the phone, nothing readable on the way" "LINK PASS" python3 link_test.py
 run "Samsung: catching up with live, trailers, a film's own title, search by actor" "NEXT PASS" python3 next_test.py tizen
 run "Android TV: the same, and voice search" "NEXT PASS" python3 next_test.py android
