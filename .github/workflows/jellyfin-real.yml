@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, real-jf]
-    paths: ['www/app.js', 'www/c.html', 'tests/link_test.py', 'tests/real_jf*', '.github/workflows/jellyfin-real.yml']
+    paths: ['www/app.js', 'www/c.html', 'tests/link_test.py', 'tests/tv_remote_test.py', 'tests/range_check.py', 'tests/real_jf*', '.github/workflows/jellyfin-real.yml']
 permissions:
   contents: read
 jobs:
