@@ -1215,8 +1215,12 @@ html.touch body.fp-on #subs{bottom:calc(122px + env(safe-area-inset-bottom))}
 html:not(.mir-ok) .only-mir{display:none!important}
 #tctrl .only-mir svg{width:22px;height:22px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block}
 body.mirrored #tctrl .only-mir,body.mirrored #fp .only-mir{background:var(--accent)}
-#mir-on{position:fixed;z-index:52;left:16px;right:16px;top:calc(50% - 110px);text-align:center;font-size:17px;font-weight:700;color:#fff;text-shadow:0 1px 6px #000;pointer-events:none}
+#mir-on{position:fixed;z-index:54;left:16px;right:16px;top:calc(50% + 62px);text-align:center;font-size:17px;font-weight:700;color:#fff;text-shadow:0 1px 6px #000;pointer-events:none}
 #mir-on.hidden{display:none}
 html.touch body.player:not(.filmt) #tctrl{left:16px;flex-wrap:wrap}
 body.jfl #fp:not(.drag){opacity:0}
 body.jfl #fp:not(.drag) button,body.jfl #fp:not(.drag) #fp-track{pointer-events:none}
+#mir-stop{display:block;margin:8px auto 6px;height:46px;padding:0 24px;border-radius:23px;border:0;background:var(--accent);color:#fff;font:700 17px/1 inherit;font-family:inherit;pointer-events:auto}
+#mir-how{display:block;font-size:14px;font-weight:400}
+body.jfl #mir-on{display:none}
+@media (max-height:520px){#mir-on{top:58px}#mir-on small{display:none}#mir-stop{height:40px;margin:4px auto}}

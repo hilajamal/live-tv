@@ -13,7 +13,7 @@ CAST = r"""(()=>{const L=window.__c={loads:[],cmd:[],on:false,ask:0};let sess=nu
   const ctx={setOptions(){},getCurrentSession:()=>sess,requestSession(){L.ask++;sess={getCastDevice:()=>({friendlyName:'סלון'}),loadMedia(r){L.loads.push(JSON.parse(JSON.stringify(r)));if(L.fail)return Promise.reject('load_failed');P.currentTime=r.currentTime||0;P.isPaused=false;P.isMediaLoaded=true;return Promise.resolve()}};P.isConnected=true;return Promise.resolve()},endCurrentSession(){L.cmd.push('end');P.isConnected=false;P.isMediaLoaded=false;P.currentTime=0;sess=null}};L.ctx=ctx;
   window.cast={framework:{CastContext:{getInstance:()=>ctx},RemotePlayer:function(){return P},RemotePlayerController:function(){return{playOrPause(){P.isPaused=!P.isPaused;L.cmd.push('pp')},seek(){L.cmd.push('seek '+Math.round(P.currentTime))},stop(){P.isMediaLoaded=false;L.cmd.push('stop')}}}}};
   window.__onGCastApiAvailable(true)}})();"""
-AIR = """(()=>{const V=HTMLVideoElement.prototype;window.__a={on:false,ask:0,src:[]};V.webkitShowPlaybackTargetPicker=function(){__a.ask++;__a.on=true;this.dispatchEvent(new Event('webkitcurrentplaybacktargetiswirelesschanged'))};
+AIR = """(()=>{const V=HTMLVideoElement.prototype;window.__a={on:false,ask:0,src:[]};V.webkitShowPlaybackTargetPicker=function(){__a.ask++;__a.on=!__a.on;this.dispatchEvent(new Event('webkitcurrentplaybacktargetiswirelesschanged'))};
  Object.defineProperty(V,'webkitCurrentPlaybackTargetIsWireless',{get(){return __a.on}});
  const d=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'src');Object.defineProperty(HTMLMediaElement.prototype,'src',{get:d.get,set(u){if(this.id==='video')__a.src.push(u);d.set.call(this,u)}})})();"""
 async def main():
@@ -21,11 +21,12 @@ async def main():
         b = await launch(p); allok = True
         for name, ua, js, vw, vh in (('android', AN, CAST, 412, 915), ('iphone', IP, AIR, 390, 844), ('android app', AN, 'window.AndroidApp={};', 412, 915)):
             ctx = await b.new_context(viewport={'width': vw, 'height': vh}, is_mobile=True, has_touch=True, user_agent=ua, device_scale_factor=2)
-            await ctx.add_init_script(N.CREDS + js); pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); nosub = [False]
+            await ctx.add_init_script(N.CREDS + js); pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); nosub = [False]; stuck = [False]
             async def route(r):
                 u = r.request.url
                 if 'cast_sender.js' in u: await r.fulfill(body='__castInit()', content_type='text/javascript')
                 elif 'iptv-org.github.io' in u: await r.fulfill(body=M3U if u.endswith('.m3u') else '[]', headers={'access-control-allow-origin': '*'})
+                elif 'SubtitleMethod=Hls' in u and stuck[0]: return
                 elif 'SubtitleMethod=Hls' in u and nosub[0]: await r.fulfill(status=500, body='')
                 elif '127.0.0.1' in u: await r.continue_()
                 else: await r.abort()
@@ -54,7 +55,7 @@ async def main():
                 res['the channel goes to the television'] = bool(one) and one['media']['contentId'].startswith('http') and 'm3u8' in one['media']['contentId'] and one['media']['streamType'] == 'LIVE' and await C('loads.length') == 1
                 res['the phone is quiet, and says where it plays'] = await vid('paused') and 'סלון' in await ev("document.getElementById('mir-on').textContent")
                 await ev("document.querySelector('[data-t=next]').click()"); await w(4000); L = await C('loads'); res['next channel: the television follows'] = len(L) == 2 and L[1]['media']['contentId'] != L[0]['media']['contentId'] and await vid('paused')
-                await ev("__c.ctx.endCurrentSession(true)"); await w(3500); res['let go: the channel plays on the phone, with sound'] = not await vid('paused') and not await vid('muted')
+                res['a stop button in reach'] = await ev("(()=>{const e=document.getElementById('mir-stop'),r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return e.contains(document.elementFromPoint(x,y))&&r.height>=40&&r.left>=0&&r.right<=innerWidth})()"); await tap('#mir-stop'); await w(3500); res['let go: the channel plays on the phone, with sound'] = not await vid('paused') and not await vid('muted')
                 await ev("document.querySelector('[data-t=close]').click()"); await w(600); await film(); await controls(); await ev("document.getElementById('video').currentTime=40"); await w(1200); await controls()
                 res['a film: the button is there'] = await tap('#fp [data-p=cast]'); await w(2500); f = (await C('loads'))[-1]; await pg.screenshot(path='/tmp/mir_android_film.png')
                 res['the film from the same moment (%s)' % f.get('currentTime')] = abs(f.get('currentTime', 0) - 42) < 4 and f['media']['streamType'] == 'BUFFERED' and '/Videos/' in f['media']['contentId']
@@ -75,7 +76,8 @@ async def main():
                 pos = await ev("Object.values(JSON.parse(localStorage.getItem('tv.vodpos')||'{}')).map(x=>x.t)"); res['the place is kept %s' % pos] = any(60 < x < 118 for x in pos)
             elif name == 'iphone':
                 n0 = await ev('__a.src.length'); res['AirPlay list opened, the channel is not opened again'] = await ev('__a.ask') == 1 and await vid('muted') is False
-                await w(1500); res['nothing changed in the channel'] = await ev('__a.src.length') == n0
+                await w(1500); await pg.screenshot(path='/tmp/mir_iphone_ch.png'); res['nothing changed in the channel'] = await ev('__a.src.length') == n0
+                res['a stop button in reach'] = await ev("(()=>{const e=document.getElementById('mir-stop'),r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return e.contains(document.elementFromPoint(x,y))&&r.height>=40&&r.left>=0&&r.right<=innerWidth})()"); await tap('#mir-stop'); await w(900); res['it opens the iPhone\'s list, and is gone once let go'] = await ev('__a.ask') == 2 and await ev("document.getElementById('mir-on').classList.contains('hidden')")
                 await ev("__a.on=false;document.querySelector('[data-t=close]').click()"); await w(600); await film(); await w(1000); n0 = await ev('__a.src.length'); res['subtitles on the phone first'] = 'כתובית' in await ev("document.getElementById('subs').textContent")
                 await ev("document.getElementById('video').currentTime=40"); await w(1500); await controls(); res['a film: the button is there'] = await tap('#fp [data-p=cast]'); await w(3000)
                 S = await ev('__a.src'); t = await vid('currentTime'); res['the same film with the subtitles beside it'] = len(S) == n0 + 1 and 'SubtitleMethod=Hls' in S[-1] and 'SubtitleStreamIndex=' in S[-1] and 'Encode' not in S[-1]
@@ -84,6 +86,11 @@ async def main():
                 await ev("tvBack()"); await w(800); nosub[0] = True; await ev("document.querySelectorAll('#vod-rows .vc')[2].click()"); await w(600)
                 if await ev("!document.getElementById('vod-ask').classList.contains('hidden')"): await ev("document.querySelector('#vod-ask button').click()")
                 await w(14000); await ev("__a.on=true"); await w(5000); S = await ev('__a.src'); res['a server that can\'t list them: the film goes on without'] = 'SubtitleMethod=Hls' in S[-2] and 'SubtitleMethod=Hls' not in S[-1] and not await vid('paused')
+                # a television that takes the stream but never starts it: 20 seconds, then without the subtitles
+                await ev("__a.on=false;tvBack()"); await w(800); nosub[0] = False; stuck[0] = True; await ev("document.querySelectorAll('#vod-rows .vc')[3].click()"); await w(600)
+                if await ev("!document.getElementById('vod-ask').classList.contains('hidden')"): await ev("document.querySelector('#vod-ask button').click()")
+                await w(12000); await ev("__a.on=true"); await w(9000); S = await ev('__a.src'); early = 'SubtitleMethod=Hls' in S[-1]; await w(17000); S = await ev('__a.src'); t1 = await vid('currentTime'); await w(2000)
+                res['a television that never starts it: waits, then goes on without'] = early and 'SubtitleMethod=Hls' in S[-2] and 'SubtitleMethod=Hls' not in S[-1] and await vid('currentTime') > t1 + 1
             else: res['says what to do'] = 'Chrome' in await ev("document.getElementById('toast').textContent")
             res['errors %s' % errs[:2]] = not errs; print(name)
             for k, v in res.items(): print('  ' if v else 'XX', k); allok = allok and bool(v)

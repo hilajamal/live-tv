@@ -1552,7 +1552,11 @@
     if (!current) return;
     if (mir.swap && mir.swap.ch === current) { mirUnswap(); return; }
     if (isWebOS && !hls && !current.jfId && lgLive[current.key] === 1) { lgLive[current.key] = 0; save('tv.live.lg2', lgLive); trySource(); return; }   // the TV's pipeline refused it
-    if (current.jfDirect) { killHls(); if (jfConvert('stream error', true)) return; }
+    if (isTouch && current.jfId && !current.jfNative && (current.jfTry || 0) < (current.jfDirect ? 2 : 5)) {      // the server isn't ready yet, or the line dropped: the same film again, the loading screen stays
+      var jc = current, jt = video.currentTime || 0; jc.jfTry = (jc.jfTry || 0) + 1; dlog('jf: not ready, again ' + jc.jfTry); killHls(); clearTimeout(stallT); jfLoad('השרת מכין את הסרט…');
+      setTimeout(function () { if (current !== jc || mode !== 'player') return; trySource(); if (jt > 2) seekWhenReady(jc, jt); }, 2500); return;
+    }
+    if (current.jfDirect) { killHls(); if (jfConvert('stream error', !isTouch)) return; }
     dlog('fail ' + current.name + ' src ' + (srcPos + 1) + '/' + order.length);
     killHls();                                  // a fatal error leaves hls.js unusable — rebuild next time
     if (usedResolved) { delete resolved[order[srcPos]]; trySource(); return; } // redirect target expired: retry original
@@ -1576,13 +1580,14 @@
       }, [4000, 10000, 25000][n - 1]);
       refreshCards(); return;
     }
-    status('השידור לא זמין כרגע');
+    if (current.jfId) jfLoadOff();
+    status(current.jfId ? 'הסרט לא נפתח' : 'השידור לא זמין כרגע');
     if (mode === 'player') toast(current.jfId ? 'הסרט לא נפתח (' + (lastErr || 'שגיאה') + ')' : 'הערוץ "' + current.name + '" לא זמין כרגע');
     refreshCards();
   }
   var retryN = {}, retryT = null, lastErr = '';
   video.addEventListener('playing', onStarted);
-  video.addEventListener('playing', function () { if (current) delete retryN[current.key]; });
+  video.addEventListener('playing', function () { if (current) { delete retryN[current.key]; setTimeout(function (c) { if (current === c && video.currentTime > 1) c.jfTry = 0; }, 20000, current); } });
   function onStarted() {
     if (!current && mode === 'browse') { try { video.pause(); } catch (e) {} return; }      // the preview that was left just now: not to be shown
     clearTimeout(stallT); status('');
@@ -2873,17 +2878,19 @@
   function mirSeek(t) { if (!mir.key) return; mir.t = t; mir.hold = Date.now(); mir.p.currentTime = t; mir.c.seek(); fpPaint(); }
   function mirGo() {
     if (!current) return;
+    if (mir.g) { mirStop(); return; }                              // Android, while it is on: the button lets go. An iPhone lets go only through its own list
     dlog('mirror: asked');
     if (isIOS && video.webkitShowPlaybackTargetPicker) { if (video.muted) setMuted(false); try { video.webkitShowPlaybackTargetPicker(); } catch (e) { dlog('mirror ' + e); } return; }
     if (mir.c) { var q = cast.framework.CastContext.getInstance().requestSession(); if (q && q.catch) q.catch(function (e) { dlog('mirror: ' + e); if (e !== 'cancel') toast('לא נמצאה טלוויזיה לשיקוף ברשת הזאת'); }); return; }
     toast(window.AndroidApp ? 'שיקוף באנדרואיד עובד כשפותחים את האפליקציה בדפדפן Chrome' : 'השיקוף עובד בדפדפן Chrome');
   }
+  function mirStop() { dlog('mirror: stop'); if (mir.g) { try { cast.framework.CastContext.getInstance().endCurrentSession(true); } catch (e) {} mirTick(); } else mirGo(); }
   // ---- iPhone ----
   function mirPlayAt(u, at) {
     var go = function () { video.removeEventListener('loadedmetadata', go); if (at > 1) video.currentTime = at; var q = video.play(); if (q && q.catch) q.catch(function () {}); };
     video.addEventListener('loadedmetadata', go); video.src = u; var pr = video.play(); if (pr && pr.catch) pr.catch(function () {});
   }
-  function mirUnswap() { var w = mir.swap; mir.swap = null; w.ch.mirNo = true; dlog('mirror: the stream with subtitles does not open — without them'); mirPlayAt(w.old, w.at); toast('הכתוביות לא זמינות בשיקוף הזה'); }
+  function mirUnswap() { var w = mir.swap; mir.swap = null; w.ch.mirNo = true; dlog('mirror: with subtitles it does not start there — without them, from ' + Math.round(w.from)); mirPlayAt(w.old, w.ok ? w.at : w.from); toast('הטלוויזיה לא פתחה את הסרט עם הכתוביות. מנגן בלעדיהן'); }
   function mirTracks(on) {
     var L = [].slice.call(video.textTracks || []).filter(function (t) { return t.kind === 'subtitles' || t.kind === 'captions'; }), ch = current; if (!L.length) return;
     var text = (ch.jfSubs || []).filter(isTextSub), at = -1, i;
@@ -2892,11 +2899,20 @@
   }
   function mirIos() {
     var ch = current, on = mirAir(); if (!ch) return;
-    if (mir.swap && mir.swap.ch === ch) { mirTracks(on); mir.swap.at = video.currentTime || mir.swap.at; return; }
+    if (mir.swap && mir.swap.ch === ch) {
+      var w = mir.swap, t = video.currentTime || 0; mirTracks(on);
+      if (!w.ok) {                                                  // some televisions refuse a stream that lists subtitles: wait 20 seconds for it to move
+        if (scrub != null || Math.abs(t - w.last) > 5) w.moved = 0; else if (t > w.last + 0.1) w.moved += t - w.last;
+        w.last = t; if (!on || (video.paused && video.readyState >= 3)) w.t0 = Date.now();
+        if (w.moved > 2) { w.ok = true; dlog('mirror: with subtitles it plays, ' + Math.round((Date.now() - w.t0) / 1000) + 's'); }
+        else if (Date.now() - w.t0 > 20000) { mirUnswap(); return; }
+      }
+      w.at = t || w.at; return;
+    }
     if (!on || !ch.jfId || !ch.jfSub || ch.jfSubBurn || ch.mirNo || video.readyState < 2 || scrub != null) return;
     var old = video.currentSrc || video.src || streamUrl; if (!/\/master\.m3u8/i.test(old)) { ch.mirNo = true; return; }
     var u = old.replace(/&(SubtitleStreamIndex|SubtitleMethod|EnableSubtitlesInManifest)=[^&]*/gi, '') + '&SubtitleStreamIndex=' + ch.jfSub.idx + '&SubtitleMethod=Hls';
-    mir.swap = { ch: ch, old: old, at: video.currentTime || 0 }; dlog('mirror: with the subtitles beside it, from ' + Math.round(mir.swap.at)); mirPlayAt(u, mir.swap.at);
+    mir.swap = { ch: ch, old: old, at: video.currentTime || 0, from: video.currentTime || 0, last: 0, moved: 0, t0: Date.now(), ok: false }; dlog('mirror: with the subtitles beside it, from ' + Math.round(mir.swap.at)); mirPlayAt(u, mir.swap.at);
   }
   // ---- Android ----
   function mirLoadApi() {
@@ -2958,9 +2974,12 @@
         } else if (mir.seen && !mir.busy && ch.vod && mir.t > (video.duration || 1e9) - 15) { mir.seen = false; mir.key = 'end'; video.dispatchEvent(new Event('ended')); }
       }
     }
-    var show = mir.g && ch && mode === 'player', el = $('mir-on'); document.body.classList.toggle('mirrored', mirOn()); el.classList.toggle('hidden', !show);
-    if (show) { var dv = ''; try { dv = cast.framework.CastContext.getInstance().getCurrentSession().getCastDevice().friendlyName; } catch (e) {} el.textContent = 'מוצג בטלוויזיה' + (dv ? ' · ' + dv : ''); }
+    var now = mirOn(), show = now && ch && mode === 'player', el = $('mir-on'); document.body.classList.toggle('mirrored', now); el.classList.toggle('hidden', !show);
+    if (now !== mir.was) { mir.was = now; dlog('mirror: ' + (now ? 'on' : 'off') + (ch ? ', state ' + video.readyState : '')); }
+    if (show) { var dv = ''; try { dv = cast.framework.CastContext.getInstance().getCurrentSession().getCastDevice().friendlyName; } catch (e) {} $('mir-name').textContent = 'מוצג בטלוויזיה' + (dv ? ' · ' + dv : ''); }
   }
+  $('mir-stop').addEventListener('click', function (e) { e.stopPropagation(); mirStop(); });
+  if (isIOS) $('mir-how').textContent = 'ברשימה שתיפתח בוחרים iPhone';
   if (isTouch) { setInterval(mirTick, 500); video.addEventListener('webkitcurrentplaybacktargetiswirelesschanged', mirTick); }
 
   // ---------- TV guide (EPG) ----------
@@ -4121,6 +4140,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
   function jfCaps() {
     var mem = load('tv.jf.caps', {}) || {}, ms = window.MediaSource;
     var t = function (m) { try { return !!(ms && ms.isTypeSupported(m)); } catch (e) { return false; } };
+    if (isIOS) t = function (m) { try { return video.canPlayType(m) !== ''; } catch (e) { return false; } };      // an iPhone has no MediaSource: its own player is asked
     return { hevc: !mem.nohevc && t('video/mp4; codecs="hvc1.2.4.L153.B0"'), ac3: t('audio/mp4; codecs="ac-3"'), eac3: t('audio/mp4; codecs="ec-3"') };
   }
   function jfUrl(id, sess, direct) {
@@ -4286,6 +4306,8 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
   }
   function jfStream3(id, sess, direct, br, aIdx, sIdx) {
     if (sIdx != null && jfTextSubs[id] && jfTextSubs[id][sIdx]) sIdx = null;
+    // a phone: the picture as it is when it can show it; when the server has to convert, 1080p at a rate it can keep up with
+    var phone = isTouch && !isNat(direct), line = br; if (phone) br = !(direct && jfCaps().hevc) ? Math.min(br, 12e6) : br >= 100e6 ? 400e6 : br;
     // the TV's own player takes the film as it is (HEVC/4K, surround sound): the server only repacks it, fast
     var c = isNat(direct) ? { hevc: true, ac3: true, eac3: true } : jfCaps(), hevc = direct && c.hevc, aud = 'aac,mp3' + (c.ac3 ? ',ac3' : '') + (c.eac3 ? ',eac3' : '');
     var prof = { Name: 'Hila TV', MaxStreamingBitrate: br, MaxStaticBitrate: br, MusicStreamingTranscodingBitrate: 384000,
@@ -4293,7 +4315,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
       CodecProfiles: [{ Type: 'Video', Codec: 'h264', Conditions: [
         { Condition: 'LessThanEqual', Property: 'VideoBitDepth', Value: '8', IsRequired: true },
         { Condition: 'EqualsAny', Property: 'VideoProfile', Value: 'high|main|baseline|constrained baseline', IsRequired: true },
-        { Condition: 'LessThanEqual', Property: 'VideoLevel', Value: '51', IsRequired: false }] }],
+        { Condition: 'LessThanEqual', Property: 'VideoLevel', Value: '51', IsRequired: false }].concat(phone && !hevc ? [{ Condition: 'LessThanEqual', Property: 'Width', Value: '1920', IsRequired: false }] : []) }],
       TranscodingProfiles: [{ Container: hevc && !(isNat(direct) && (isTizen || isTizenUA || isWebOS)) ? 'mp4' : 'ts', Type: 'Video', VideoCodec: hevc ? 'hevc,h264' : 'h264', AudioCodec: aud, Context: 'Streaming', Protocol: 'hls',
         MaxAudioChannels: isNat(direct) ? '6' : (c.ac3 || c.eac3) ? '6' : '2', MinSegments: '1', BreakOnNonKeyFrames: true }],
       SubtitleProfiles: [{ Format: 'vtt', Method: 'External' }, { Format: 'srt', Method: 'External' }, { Format: 'ass', Method: 'Encode' }, { Format: 'pgssub', Method: 'Encode' }] };
@@ -4307,6 +4329,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
         dlog('jf: ' + (isNat(direct) ? 'TV player' : direct ? 'page, hevc ok' : 'page, h264') + ' · ' + Math.round(br / 1e6) + 'Mb/s · video ' + (vc ? decodeURIComponent(vc[1]) : '?') +
           ' · ' + (tr ? 'converting: ' + decodeURIComponent(tr[1]) : 'no conversion'));
         if (u.indexOf('api_key=') < 0 && u.indexOf('ApiKey=') < 0) u += (u.indexOf('?') < 0 ? '?' : '&') + 'ApiKey=' + jf.t + '&api_key=' + jf.t;
+        if (phone && hevc && ms.Bitrate > br) { dlog('jf: the file (' + Math.round(ms.Bitrate / 1e6) + 'Mb/s) is more than the line carries'); return jfStream3(id, sess, false, line, aIdx, sIdx).then(function (c) { c.conv = true; return c; }); }
         return { url: u, sess: r.PlaySessionId || sess, streams: ms.MediaStreams || [], ms: ms.Id || id, box: ms.Container || '', rate: ms.Bitrate || 0 };
       }).catch(function (e) {
         dlog('jf PlaybackInfo: ' + (e && (e.code || e.status)));
@@ -4521,7 +4544,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
     vodBusy = true; jfL.title = name; jfL.ct = 0; var jbg = $('jl-bg'), ju = it.bg || it.img || ''; jbg.style.display = ju ? '' : 'none'; if (ju && jbg.getAttribute('src') !== ju) jbg.src = ju; jfLoad('בודק את מהירות החיבור לשרת…');
     jfStream(id, sess, direct, { it: it }).then(function (st) {
       vodBusy = false;
-      var ch = { key: 'jf:' + jf.u + ':' + id, jfNative: nativeOk, jfIt: it, fromMain: fromMain, jfSub: st.sub || null, jfAudio: st.audio || [], jfSubs: st.subs || [], jfA: st.a, jfS: st.s, jfMs: st.ms, jfHow: st.how, jfSrc: st.src, jfId: id, jfSess: st.sess, jfDirect: nativeOk ? st.direct : direct, name: name, logo: it.img, cats: [], sources: [st.url], quality: '', flags: [], num: '', vod: true, prog: vodProg ? vodProg.t : 'VOD' };
+      var ch = { key: 'jf:' + jf.u + ':' + id, jfNative: nativeOk, jfIt: it, fromMain: fromMain, jfSub: st.sub || null, jfAudio: st.audio || [], jfSubs: st.subs || [], jfA: st.a, jfS: st.s, jfMs: st.ms, jfHow: st.how, jfSrc: st.src, jfId: id, jfSess: st.sess, jfDirect: nativeOk ? st.direct : !st.conv && direct, name: name, logo: it.img, cats: [], sources: [st.url], quality: '', flags: [], num: '', vod: true, prog: vodProg ? vodProg.t : 'VOD' };
       var saved = vodPos()[ch.key];
       if (!saved && it.jf.pos > 20) saved = { t: Math.floor(it.jf.pos), d: 0 };          // stopped elsewhere (another Jellyfin app)
       if (st.heb) toast('🔊 מדובב לעברית'); else if (st.s >= 0) toast('💬 כתוביות בעברית');
@@ -4595,7 +4618,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
     ch.jfDirect = false;
     jfStream(ch.jfId, ch.jfSess, false).then(function (st) {
       if (current !== ch) return;
-      var ch2 = Object.assign({}, ch, { natAt: 0, jfDirect: false, jfHow: 'conv', jfNative: ch.jfNative && why === 'chosen', lgWeb: isWebOS && !ch.jfNative, sources: [st.url] });
+      var ch2 = Object.assign({}, ch, { natAt: 0, jfTry: 0, jfDirect: false, jfHow: 'conv', jfNative: ch.jfNative && why === 'chosen', lgWeb: isWebOS && !ch.jfNative, sources: [st.url] });
       play(ch2, [ch2], false); if (at > 2) seekWhenReady(ch2, at);
     }).catch(function () { toast('השרת לא הצליח להמיר את הסרט'); });
     return true;
@@ -4641,7 +4664,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
     if (ch.jfNative) { filmNext(ch, 'stuck'); return; }
     if (ch.jfDirect) { jfConvert('stuck', false); return; }
     if (jfWatch.low >= 2) return;
-    jfWatch.low++; jfBps = Math.max(2e6, (jfBps || 20e6) / 2.5); jfBpsAt = Date.now();
+    jfWatch.low++; jfBps = Math.max(2e6, (isTouch ? Math.min(12e6, jfBps || 12e6) : jfBps || 20e6) / 2.5); jfBpsAt = Date.now();
     dlog('jf stuck → ' + Math.round(jfBps / 1e6) + ' Mb/s');
     toast('החיבור לשרת איטי — עובר לאיכות נמוכה יותר'); jfLoad('החיבור איטי — מכין איכות נמוכה יותר…');
     var at = ct;

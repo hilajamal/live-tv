@@ -25,4 +25,17 @@ if ok:
     print('picture piece', n, 'bytes', ti); ok = ok and n > 1000
     import subprocess; lg = subprocess.run("docker exec jf sh -c 'cat /config/log/FFmpeg*' | grep -a 'codec:v:0'", shell=True, capture_output=True, text=True).stdout; print(lg[-700:]); ok = ok and '-codec:v:0 copy' in lg and 'subtitles=' not in lg
 print('MIRROR LIST', 'ok' if ok else 'FAIL'); bad += not ok
+# a phone that shows HEVC: the server only repacks the film (the picture is copied), also with the subtitles listed for a television
+hv = [x for x in J['items'] if 'HEVC' in x['name']]
+if hv:
+    it = hv[0]; prof = {'Name': 'Hila TV', 'MaxStreamingBitrate': 400000000, 'DirectPlayProfiles': [], 'CodecProfiles': [], 'ContainerProfiles': [], 'SubtitleProfiles': [{'Format': 'vtt', 'Method': 'External'}],
+        'TranscodingProfiles': [{'Container': 'mp4', 'Type': 'Video', 'VideoCodec': 'hevc,h264', 'AudioCodec': 'aac,mp3,ac3,eac3', 'Context': 'Streaming', 'Protocol': 'hls', 'MaxAudioChannels': '6', 'MinSegments': '1', 'BreakOnNonKeyFrames': True}]}
+    rq = urllib.request.Request(J['s'] + '/Items/%s/PlaybackInfo?UserId=%s&IsPlayback=true&MaxStreamingBitrate=400000000&EnableDirectPlay=false&EnableDirectStream=false&EnableTranscoding=true&AllowVideoStreamCopy=true&AllowAudioStreamCopy=true' % (it['id'], J['u']),
+        data=json.dumps({'DeviceProfile': prof, 'UserId': J['u'], 'MaxStreamingBitrate': 400000000, 'PlaySessionId': 'phone1'}).encode(), headers={'Authorization': 'MediaBrowser Token="%s"' % J['t'], 'Content-Type': 'application/json'}, method='POST')
+    u = J['s'] + json.loads(urllib.request.urlopen(rq, timeout=60).read())['MediaSources'][0]['TranscodingUrl']; m = get(u); print(m[:500])
+    main = urllib.parse.urljoin(u, [l for l in m.splitlines() if l and l[0] != '#'][0]); seg = [l for l in get(main).splitlines() if l and l[0] != '#'][0]
+    n = len(urllib.request.urlopen(urllib.parse.urljoin(main, seg), timeout=90).read())
+    lg = subprocess.run("docker exec jf sh -c 'cat $(ls -t /config/log/FFmpeg* | head -1)' | grep -a 'codec:v:0'", shell=True, capture_output=True, text=True).stdout; print(lg[-600:])
+    ok = 'hvc1' in m and n > 1000 and '-codec:v:0 copy' in lg; print('PHONE HEVC', 'ok' if ok else 'FAIL'); bad += not ok
+else: print('PHONE HEVC FAIL: no HEVC film among', [x['name'] for x in J['items']]); bad += 1
 print('RANGE', 'FAIL' if bad else 'PASS'); raise SystemExit(bool(bad))
