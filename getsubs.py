@@ -5,10 +5,10 @@ q = 'mediatype:movies AND collection:feature_films AND format:SubRip'
 r = json.loads(get('https://archive.org/advancedsearch.php?' + urllib.parse.urlencode({'q': q, 'fl[]': 'identifier', 'rows': 60, 'output': 'json', 'sort[]': 'downloads desc'})))
 ids = [d['identifier'] for d in r['response']['docs']]; print(len(ids), ids[:60]); n = 0
 for i in ids:
-    if n >= 8: break
+    if n >= 10: break
     try:
         m = json.loads(get('https://archive.org/metadata/' + i)); F = m['files']
-        srt = [f for f in F if f['name'].lower().endswith('.srt') and not f['name'].endswith('.asr.srt')]; vid = sorted([f for f in F if f['name'].lower().endswith(('.mp4', '.ogv', '.avi', '.mkv'))], key=lambda f: int(f.get('size', 9e12)))
+        srt = [f for f in F if f['name'].lower().endswith('.srt')]; srt.sort(key=lambda f: f['name'].endswith('.asr.srt')); print(i, [f['name'] for f in srt][:3], len(F)); vid = sorted([f for f in F if f['name'].lower().endswith(('.mp4', '.ogv', '.avi', '.mkv'))], key=lambda f: int(f.get('size', 9e12)))
         if not srt or not vid: continue
         base = 'https://archive.org/download/%s/' % i
         s = get(base + urllib.parse.quote(srt[0]['name']))
