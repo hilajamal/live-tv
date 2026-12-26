@@ -1144,7 +1144,7 @@ html.touch #report{position:fixed;flex-direction:column;justify-content:center;p
 html.tizen #saver img.on{animation:none}
 #saver::after{content:"";position:absolute;top:0;right:0;bottom:0;left:0;background:linear-gradient(0deg,rgba(0,0,0,.75),transparent 45%)}.sv-in{position:absolute;right:80px;bottom:70px;z-index:2;color:#fff}#sv-c{font-size:150px;font-weight:700;line-height:1}#sv-d{font-size:34px}#sv-t{font-size:28px;color:rgba(255,255,255,.8);margin-top:10px}
 /* small pictures on the time bar */
-#cu-trick{display:none;position:absolute;bottom:78px;transform:translateX(-50%);border-radius:12px;box-shadow:0 0 0 4px #fff,0 16px 50px rgba(0,0,0,.7);background-color:#111;background-repeat:no-repeat;z-index:3}
+#cu-trick{display:none;position:absolute;bottom:104px;transform:translateX(-50%);border-radius:12px;box-shadow:0 0 0 4px #fff,0 16px 50px rgba(0,0,0,.7);background-color:#111;background-repeat:no-repeat;z-index:3}
 /* subtitles to taste */
 #subs[data-size="0"] .sb div{font-size:40px}#subs[data-size="2"] .sb div{font-size:62px}#subs[data-size="3"] .sb div{font-size:76px}#subs[data-col="1"] .sb div{color:#ffe45c}#subs[data-col="2"] .sb div{color:#9be8ff}body:not(.cu-open) #subs[data-pos="1"]{bottom:170px}
 html.touch #subs[data-size="0"] .sb div{font-size:16px}html.touch #subs[data-size="2"] .sb div{font-size:25px}html.touch #subs[data-size="3"] .sb div{font-size:30px}
@@ -1162,3 +1162,8 @@ html.touch .card.spcard .name{font-size:13px;left:8px;right:8px;bottom:8px}html.
 html.touch .top-btn[data-action=vod],html.touch .top-btn[data-action=jf],html.touch .top-btn[data-action=search]{order:2}html.touch .top-btn.edit-only{order:3}
 @media(max-width:380px){html.touch .top-btn{padding:7px 8px;font-size:13px}}
 html.touch .card.spcard .name{font-size:12px;bottom:10px;max-height:none}
+html:not(.touch) #langpick{padding-bottom:180px}
+.lp-box .lp-h{width:0;min-width:100%}
+#apkup .au-box{max-width:1080px;max-height:94%;overflow:auto}#apkup ol{margin:18px 0 10px;padding:0 34px 0 0;text-align:right;font-size:27px;line-height:1.35}#apkup li{margin:10px 0}#apkup li u{display:block;text-decoration:none;font-weight:800;color:#ffd58a;font-size:30px;text-align:right}#apkup small{display:block;font-size:20px;opacity:.75}
+#apkup .au-btns{margin-top:22px}#apkup .au-btns button{font:inherit;font-size:23px;font-weight:700;color:#fff;background:rgba(255,255,255,.1);border:0;border-radius:14px;padding:12px 24px;margin:6px 0 6px 14px}#apkup #au-go{background:var(--accent)}
+html.touch #apkup{position:fixed}html.touch #apkup .au-box{width:auto;margin:14px;padding:20px 16px}html.touch #apkup b{font-size:19px}html.touch #apkup span,html.touch #apkup ol{font-size:15px}html.touch #apkup li u{font-size:16px}html.touch #apkup small{font-size:13px}html.touch #apkup .au-btns button{font-size:15px;padding:12px 14px}

@@ -27,6 +27,7 @@ async def main():
         t = await ev("document.getElementById('video').currentTime"); res['OK skips to its end (%.0f s)' % t] = 89 <= t < 96 and not await vis('skip')
         await pg.keyboard.down('ArrowRight'); await pg.keyboard.up('ArrowRight'); await key('ArrowRight'); await pg.wait_for_timeout(200); await pg.screenshot(path='extras2.png')
         g = await ev("(e=>[getComputedStyle(e).display,e.style.backgroundImage,e.style.backgroundPosition,e.style.width])(document.getElementById('cu-trick'))")
+        res['the picture really loads'] = await ev("new Promise(r=>{const i=new Image();i.onload=()=>r(i.naturalWidth===3200);i.onerror=()=>r(false);i.src=document.getElementById('cu-trick').style.backgroundImage.slice(5,-2)})")
         res['picture of the moment: ' + str(g[2])] = g[0] == 'block' and '/Trickplay/320/0.jpg' in g[1] and g[2].split(' ')[1] in ('-191px', '-191.0px')
         await pg.wait_for_timeout(1800); res['gone after the jump'] = not await vis('cu-trick')
         await key('ArrowDown'); await pg.wait_for_timeout(200)

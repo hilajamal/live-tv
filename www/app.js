@@ -4678,19 +4678,26 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
   // ---- Android: a newer native app (the TV's own player etc.) — offered once, installed with Android's own confirm ----
   var apkAsk = null;
   function apkCheck() {
-    try { if (!window.AndroidApp || !AndroidApp.installApk || mode !== 'browse') return; } catch (e) { return; }
+    try { if (!window.AndroidApp || mode !== 'browse' || document.querySelector('#update-core.uc-show')) return; } catch (e) { return; }
     var mine = AndroidApp.nativeVer ? AndroidApp.nativeVer() : 1, later = load('tv.apk.later', 0);
     if (Date.now() - later < 864e5) return;
     var x = new XMLHttpRequest(); x.open('GET', 'https://hilajamal.github.io/live-tv/apk.json?t=' + Date.now(), true); x.timeout = 8000;
     x.onload = function () {
-      try { var v = JSON.parse(x.responseText).v; if (v > mine && mode === 'browse') { apkAsk = true; $('apkup').classList.remove('hidden'); } } catch (e) {}
+      try { var v = JSON.parse(x.responseText).v; if (v > mine && mode === 'browse') apkShow(); } catch (e) {}
     };
     x.send();
   }
+  // the package on this Android device is an old one: how to put the new one on (Hila, Dec 2026: tell Omri, her brother and her father inside the app)
+  function apkShow() {
+    apkAsk = true; $('apkup').classList.remove('hidden');
+    if (!AndroidApp.installApk) $('au-go').textContent = 'OK — הבנתי';
+    if (isTouch) { $('au-1').textContent = 'הגדרות הטלפון ← אפליקציות ← Hila TV ← הסרה'; $('au-2').firstChild.nodeValue = 'פותחים בדפדפן:'; }
+  }
+  $('au-go').addEventListener('click', function (e) { e.stopPropagation(); if (apkAsk) apkClose(true); });
+  $('au-later').addEventListener('click', function (e) { e.stopPropagation(); if (apkAsk) apkClose(false); });
   function apkClose(go) {
-    apkAsk = null; $('apkup').classList.add('hidden');
-    if (go) { toast('מוריד את העדכון…'); try { AndroidApp.installApk('https://hilajamal.github.io/live-tv/tv.apk'); } catch (e) {} }
-    else save('tv.apk.later', Date.now());
+    apkAsk = null; $('apkup').classList.add('hidden'); save('tv.apk.later', Date.now());
+    if (go && AndroidApp.installApk) { toast('מוריד את העדכון…'); try { AndroidApp.installApk('https://hilajamal.github.io/live-tv/tv.apk'); } catch (e) {} }
   }
   setTimeout(apkCheck, 20000); setInterval(apkCheck, 6 * 3600000);
   var lastSeen = Date.now(); setInterval(function () { lastSeen = Date.now(); }, 2000);   // a frozen page (Android TV in the background) stops this clock
@@ -4910,14 +4917,16 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
   function trickUrl(n) { return jf.s + '/Videos/' + trick.id + '/Trickplay/' + trick.w + '/' + n + '.jpg?mediaSourceId=' + trick.src + '&ApiKey=' + jf.t; }
   function trickLoad(at) {                                       // the sheet around here and the ones beside it, ready before they are needed
     var per = trick.tw * trick.th, n = Math.floor(at * 1000 / trick.ms / per), last = Math.floor((trick.n - 1) / per);
-    [n, n + 1, n - 1].forEach(function (x) { if (x >= 0 && x <= last && !(trick.got || (trick.got = {}))[x]) { trick.got[x] = new Image(); trick.got[x].src = trickUrl(x); } });
+    [n, n + 1, n - 1].forEach(function (x) { if (x >= 0 && x <= last && !(trick.got || (trick.got = {}))[x]) { trick.got[x] = new Image(); trick.got[x].onload = function () { if (trickAt != null) trickPaint(trickAt); }; trick.got[x].src = trickUrl(x); } });
   }
+  var trickAt = null;
   function trickPaint(at) {
-    var el = $('cu-trick'); if (!el) return;
+    var el = $('cu-trick'); if (!el) return; trickAt = at == null ? null : at;
     var on = at != null && !!trick && !!current && current.jfId === trick.id; document.body.classList.toggle('tricking', on);
     if (!on) { el.style.display = 'none'; return; }
     trickLoad(at);
     var i = Math.max(0, Math.min(trick.n - 1, Math.floor(at * 1000 / trick.ms))), per = trick.tw * trick.th, k = i % per, f = 340 / trick.W;
+    var im = trick.got && trick.got[Math.floor(i / per)]; if (!im || !im.naturalWidth) { el.style.display = 'none'; return; }   // still on its way: just the time, never a black box
     var u = trickUrl(Math.floor(i / per));
     el.style.cssText = 'display:block;width:340px;height:' + Math.round(trick.H * f) + 'px;background-image:url("' + u + '");background-size:' + 340 * trick.tw + 'px auto;background-position:-' + 340 * (k % trick.tw) + 'px -' + Math.round(trick.H * f * Math.floor(k / trick.tw)) + 'px;left:' + $('cu-knob').style.left;
   }

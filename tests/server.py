@@ -90,6 +90,7 @@ class H(http.server.SimpleHTTPRequestHandler):
             b=H.poster(); self.send_response(200); self.send_header('Content-Type','image/png'); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b); return
         if p.startswith('/Videos/') and p.endswith('Stream.vtt'):
             b='WEBVTT\n\n00:00:00.000 --> 01:00:00.000\nכתובית בעברית.\n\n02:00:00.000 --> 02:00:01.000\n- מה זה?\n'.encode(); self.send_response(200); self.send_header('Content-Type','text/vtt'); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b); return
+        if '/Trickplay/' in p: H.QC['trick']=self.path; self.send_response(200); self.send_header('Content-Type','image/png'); b=H.tile(); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b); return
         if p.startswith('/Videos/'):
             if p.endswith('master.m3u8'):
                 if q.get('api_key',[''])[0]!='TOK1': return out({},401)
@@ -121,7 +122,6 @@ class H(http.server.SimpleHTTPRequestHandler):
         def ep(i): return {'Id':'E%d'%i,'Name':'שם הפרק %d'%i,'Type':'Episode','SeriesName':'סדרה 1','ParentIndexNumber':1,'IndexNumber':i,'ImageTags':{'Primary':'t'},'MediaType':'Video','IsFolder':False,'UserData':{'Played':i<=2}}
         if p.startswith('/MediaSegments/'): return out({'Items':[]})
         if 'Trickplay' in self.path and p.startswith('/Users/U1/Items/'): i=p.split('/')[-1]; return out({'Id':i,'Trickplay':{i:{'320':{'Width':320,'Height':180,'TileWidth':10,'TileHeight':10,'ThumbnailCount':18,'Interval':10000,'Bandwidth':1}}}})
-        if '/Trickplay/' in p: H.QC['trick']=self.path; self.send_response(200); self.send_header('Content-Type','image/png'); b=H.tile(); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b); return
         if p=='/Users/U1/Views': return out({'Items':[{'Id':'vm','Name':'סרטים','CollectionType':'movies'},{'Id':'vt','Name':'סדרות','CollectionType':'tvshows'},{'Id':'vmu','Name':'מוזיקה','CollectionType':'music'}]})
         if p=='/Users/U1/Items/Resume': return out({'Items':[mov(3)]})
         if p=='/Shows/NextUp': return out({'Items':[ep(3)]})
