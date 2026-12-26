@@ -1,12 +1,12 @@
 # Samsung: subtitles stay with the picture after jumps and "carry on". The player here behaves like the TV's: a jump lands on
 # the full picture before the asked second, while its clock counts from the asked second. Every second has its own subtitle.
-import asyncio, json, re, subprocess, sys
+import asyncio, json, re, sys
 from playwright.async_api import async_playwright
 from common import launch
 import native_film_test as N
 NOFIX = 'nofix' in sys.argv                                  # shows that the test really catches it: the file's index can't be read
 DATA = open('kf.mkv', 'rb').read(); H = {'access-control-allow-origin': '*', 'access-control-allow-headers': '*'}
-KEYS = sorted(float(x) for x in subprocess.run('ffprobe -v error -select_streams v -skip_frame nokey -show_entries frame=pts_time -of csv=p=0 kf.mkv', shell=True, capture_output=True, text=True).stdout.replace(',', '').split())
+KEYS = [0.0,4.417,8.833,8.917,13.25,17.667,17.833,22.083,26.5,26.75,30.917,35.333,35.667,39.75,44.167,44.583,48.583,53.0,53.5,57.417,61.833,62.417,66.25,70.667,71.333,75.083,79.5,80.25,83.917,88.333,89.167,92.75,97.167,98.083,101.583,106.0,107.0,110.417,114.833,115.917,119.25,123.667,124.833,128.083,132.5,133.75,136.917,141.333,142.667,145.75,150.167,151.583,154.583,159.0,160.5,163.417,167.833,169.417,172.25,176.667,178.333]      # kf.mkv's full pictures, as ffprobe lists them
 tc = lambda t: '%02d:%02d:%02d.000' % (t // 3600, t // 60 % 60, t % 60)
 VTT = 'WEBVTT\n\n' + ''.join('%s --> %s\nשנייה %d\n\n' % (tc(i), tc(i + 1), i) for i in range(180))
 TV = N.TIZEN.replace("seekTo:function(m,ok){ms=m;", "seekTo:function(m,ok){ms=m;var K=%s.filter(function(k){return k*1000<=m+1}).pop()||0;window.__off=m/1000-K;" % json.dumps(KEYS)).replace("play:function(){st='PLAYING'", "real:function(){return ms/1000-(window.__off||0)},play:function(){st='PLAYING'")
