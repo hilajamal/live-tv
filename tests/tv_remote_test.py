@@ -14,7 +14,7 @@ def creds(dev):
     a = json.loads(urllib.request.urlopen(rq).read()); return "localStorage.setItem('tv.jf',JSON.stringify({s:'%s',t:'%s',u:'%s',n:'ci',sn:'CI'}));localStorage.setItem('tv.jf.dev',JSON.stringify('%s'));" % (J['s'], a['AccessToken'], J['u'], dev)
 async def main():
     async with async_playwright() as p:
-        b = await launch(p); allok = True
+        b = await (p.chromium.launch(channel='chrome', args=['--autoplay-policy=no-user-gesture-required']) if REAL else launch(p)); allok = True
         for kind, ua, native in ((('chrome', XIA, ''),) if REAL else (('samsung', SAM, N.TIZEN), ('xiaomi', XIA, N.ANDROID))):
             S = {'now': None, 'deaf': False, 'cmd': []}; errs = []; dels = []; res = {}
             tc = await b.new_context(viewport={'width': 1920, 'height': 1080}, user_agent=ua); await tc.add_init_script(creds('dev-tv') + native + ('' if REAL else WS)); tv = await tc.new_page()
@@ -44,7 +44,9 @@ async def main():
             w = ph.wait_for_timeout; T = tv.evaluate; P = ph.evaluate; await w(3500)
             async def film(i):
                 if not await P("document.body.classList.contains('vod-open')"): await P("document.querySelector('[data-action=jf]').click()"); await w(2500)
-                await P("[...document.querySelectorAll('.vt-tab')].find(e=>/סרטים/.test(e.textContent)).click()"); await w(900); await P("i=>document.querySelectorAll('#vod-rows .vc')[i].click()", i); await w(900 if not REAL else 2500)
+                await P("[...document.querySelectorAll('.vt-tab')].find(e=>/סרטים/.test(e.textContent)).click()"); await w(900); 
+                if REAL: await P("[...document.querySelectorAll('#vod-rows .vc')].find(e=>/Charlie/.test(e.textContent+e.innerHTML)).click()"); await w(3500); return
+                await P("i=>document.querySelectorAll('#vod-rows .vc')[i].click()", i); await w(900)
             async def tap(sel):
                 q = await P("s=>{const e=document.querySelector(s);if(!e)return null;const r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,t=document.elementFromPoint(x,y);return [x,y,!!t&&e.contains(t)&&r.left>=0&&r.right<=innerWidth&&r.height>=40]}", sel)
                 if not q or not q[2]: return False
@@ -63,7 +65,8 @@ async def main():
             res['the film plays on the phone'] = await playing(ph); await P("document.getElementById('video').currentTime=40"); await w(2500)
             if not await P("document.getElementById('fp').classList.contains('on')"): await ph.touchscreen.tap(206, 270); await w(300)
             res['the button in the film'] = await tap('#fp [data-p=cast]'); await w(2500); t = await sheet(); await ph.screenshot(path='/tmp/tvp_%s.png' % kind)
-            names = await P("[...document.querySelectorAll('#tvpick [data-tv]')].map(b=>b.innerText.replace(/\\n/g,' '))"); res['the list: %s' % names] = ('סמסונג' if kind == 'samsung' else 'MiTV') in names[0]
+            if REAL: print('on the phone:', t.replace(chr(10), ' | '), await P("JSON.parse(localStorage.getItem('tv.dbg')||'[]').slice(-14)"), 'on the television:', await nat())
+            names = await P("[...document.querySelectorAll('#tvpick [data-tv]')].map(b=>b.innerText.replace(/\\n/g,' '))"); res['the list: %s' % names] = ('סמסונג' if kind == 'samsung' else 'MiTV') in (names or [''])[0]
             if not REAL: res['one in another home is marked, and last'] = 'מחוץ לבית' in names[1] and 'מחוץ לבית' not in names[0]
             at = await P("document.getElementById('video').currentTime"); res['tapped'] = await tap('#tvpick [data-tv="0"]')
             for _ in range(24):
