@@ -94,4 +94,4 @@ async def main():
             for k, v in res.items(): print('  ' if v else 'XX', k); allok = allok and bool(v)
             await ctx.close()
         print('PHONEBACK', 'PASS' if allok else 'FAIL'); await b.close()
-asyncio.run(main())
+if __name__ == '__main__': asyncio.run(main())

@@ -85,6 +85,7 @@ run "Samsung: radio list, guide, play, switch"           "after zap: גלי צה
 run "TV/Samsung/Android/computer/iPhone-size: TV↔radio by remote, tap, click" "iphone .* PASS" python3 switch_test.py tv tizen phone desktop iphone
 run "Phones+tablets 320–1024px: buttons uncovered, no cut text" "^PASS" python3 tap_layout_test.py
 run "Android/iPhone/tablet/iPad: scrolling, pinned player, radio panel" "ALL PASS" python3 touch_scroll_test.py
+run "Showing it on a television: Chromecast (Android), AirPlay (iPhone)" "MIRROR PASS" python3 mirror_test.py
 run "Phones and tablets: a way back from every VOD screen, by touch" "PHONEBACK PASS" python3 phone_back_test.py
 else
 run "Safari engine — iPhone/phone/computer: TV↔radio by tap and click" "iphone .* PASS" python3 switch_test.py phone desktop iphone

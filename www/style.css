@@ -1210,3 +1210,11 @@ html:not(.pip-ok) .fp-pip,#fp-lang.na{display:none!important}
 html.touch body.filmt #tctrl,html.touch body.filmt #osd,html.touch body.filmt #tsbar{display:none}
 html.touch body.fp-on #subs{bottom:calc(122px + env(safe-area-inset-bottom))}
 #fp.drag #fp-name{visibility:hidden}
+
+/* showing it on a television: AirPlay on iPhone, Chromecast on Android */
+html:not(.mir-ok) .only-mir{display:none!important}
+#tctrl .only-mir svg{width:22px;height:22px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block}
+body.mirrored #tctrl .only-mir,body.mirrored #fp .only-mir{background:var(--accent)}
+#mir-on{position:fixed;z-index:52;left:16px;right:16px;top:calc(50% - 110px);text-align:center;font-size:17px;font-weight:700;color:#fff;text-shadow:0 1px 6px #000;pointer-events:none}
+#mir-on.hidden{display:none}
+html.touch body.player:not(.filmt) #tctrl{left:16px;flex-wrap:wrap}

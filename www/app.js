@@ -1550,6 +1550,7 @@
   }
   function failSource() {
     if (!current) return;
+    if (mir.swap && mir.swap.ch === current) { mirUnswap(); return; }
     if (isWebOS && !hls && !current.jfId && lgLive[current.key] === 1) { lgLive[current.key] = 0; save('tv.live.lg2', lgLive); trySource(); return; }   // the TV's pipeline refused it
     if (current.jfDirect) { killHls(); if (jfConvert('stream error', true)) return; }
     dlog('fail ' + current.name + ' src ' + (srcPos + 1) + '/' + order.length);
@@ -1766,6 +1767,7 @@
   }
   function tsJump(sec) {
     if (!current) return;
+    if (mir.g && (current.vod || ts)) { mirSeek(Math.max(0, mirT() + sec)); return; }
     if (current.vod) { vodSeek(sec); return; }
     if (!canCatchup(current)) { showOSD(); return; }
     if (!ts) { if (sec < 0) playAt(current, Date.now() + sec * 1000); return; }
@@ -1776,6 +1778,7 @@
   }
   function togglePause() {
     if (!current) return;
+    if (mir.g) { mir.c.playOrPause(); return; }
     if (!video.paused || (activeAudio && !activeAudio.paused)) {
       pausedAt = Date.now(); pausedWall = wallNow();
       video.pause(); if (activeAudio) activeAudio.pause();
@@ -1881,6 +1884,7 @@
     clearTimeout(scrubT);
     var t = scrub; scrub = null; scrubN = 0;
     if (t == null || !current) { cuPaint(); return; }
+    if (current.vod && mir.g) { mirSeek(t); cuPaint(); return; }
     if (current.vod) { jumpedAt = Date.now(); jfL.ct = 0; if (!jumpWatch(current, t)) video.currentTime = t; showTs(); cuPaint(); return; }
     pausedAt = 0;
     var delta = (t - wallNow()) / 1000;
@@ -2804,6 +2808,7 @@
       else if (t === 'live') goLive();
       else if (t === 'fav') toggleFav(current || focusedChannel());
       else if (t === 'pip') { togglePip(); return; }
+      else if (t === 'cast') mirGo();
       showCtrl(); return;
     }
     if (fpHere()) { if ($('fp').classList.contains('on') && !video.paused) fpHide(); else fpShow(); return; }
@@ -2819,12 +2824,12 @@
   function fpHere() { return isTouch && mode === 'player' && !!(current && current.vod); }
   function fpShow() { $('fp').classList.add('on'); document.body.classList.add('fp-on'); fpPaint(); fpArm(); }
   function fpHide() { clearTimeout(fpT); fpDrag = false; $('fp').classList.remove('on', 'drag'); document.body.classList.remove('fp-on'); }
-  function fpArm() { clearTimeout(fpT); fpT = setTimeout(function () { if (fpDrag || video.paused || scrub != null) fpArm(); else fpHide(); }, 4000); }
+  function fpArm() { clearTimeout(fpT); fpT = setTimeout(function () { if (fpDrag || mirPaused() || mir.g || scrub != null) fpArm(); else fpHide(); }, 4000); }
   function fpPaint() {
     var here = fpHere(), el = $('fp');
     if (document.body.classList.contains('filmt') !== here) { document.body.classList.toggle('filmt', here); el.classList.toggle('hidden', !here); if (here) fpShow(); else fpHide(); }
     if (!here || !el.classList.contains('on')) return;
-    var d = video.duration, ok = d > 0 && d < 1e6, t = scrub != null ? scrub : video.currentTime || 0, pc = (ok ? Math.max(0, Math.min(100, t / d * 100)) : 0) + '%', pp = video.paused ? 'M7 4l13 8-13 8z' : 'M6 4h4v16H6zM14 4h4v16h-4z';
+    var d = video.duration, ok = d > 0 && d < 1e6, t = scrub != null ? scrub : mirT(), pc = (ok ? Math.max(0, Math.min(100, t / d * 100)) : 0) + '%', pp = mirPaused() ? 'M7 4l13 8-13 8z' : 'M6 4h4v16H6zM14 4h4v16h-4z';
     $('fp-fill').style.width = pc; $('fp-knob').style.left = pc;
     $('fp-now').textContent = fmtClock(t); $('fp-left').textContent = ok ? '-' + fmtClock(d - t) : ''; $('fp-tip').textContent = fmtClock(t);
     $('fp-name').textContent = current.name || ''; $('fp-lang').classList.toggle('na', !cuAvail('lang'));
@@ -2833,7 +2838,7 @@
   function fpAt(e) { var r = $('fp-track').getBoundingClientRect(), d = video.duration || 0; scrub = Math.max(0, Math.min(d - 2, (e.clientX - r.left) / r.width * d)); fpPaint(); }
   function fpStep(sec) {                                         // several taps add up; one jump once they stop
     var d = video.duration || 0; if (!(d > 0)) return;
-    scrub = Math.max(0, Math.min(d - 2, (scrub != null ? scrub : video.currentTime || 0) + sec)); fpPaint(); clearTimeout(scrubT); scrubT = setTimeout(function () { scrubGo(); fpPaint(); }, 450);
+    scrub = Math.max(0, Math.min(d - 2, (scrub != null ? scrub : mirT()) + sec)); fpPaint(); clearTimeout(scrubT); scrubT = setTimeout(function () { scrubGo(); fpPaint(); }, 450);
   }
   if (isTouch) {
     setInterval(fpPaint, 250); video.addEventListener('pause', fpPaint); video.addEventListener('playing', fpPaint);
@@ -2847,6 +2852,7 @@
       else if (a === 'start') { scrub = 0; scrubGo(); fpPaint(); }
       else if (a === 'lang') { fpHide(); langOpen(); }
       else if (a === 'pip') togglePip();
+      else if (a === 'cast') mirGo();
     });
     var fpTr = $('fp-track');
     fpTr.addEventListener('pointerdown', function (e) { if (!(video.duration > 0)) return; e.preventDefault(); clearTimeout(scrubT); fpDrag = true; try { fpTr.setPointerCapture(e.pointerId); } catch (x) {} $('fp').classList.add('drag'); fpAt(e); });
@@ -2854,6 +2860,108 @@
     fpTr.addEventListener('pointerup', function (e) { if (!fpDrag) return; fpAt(e); fpDrag = false; $('fp').classList.remove('drag'); scrubGo(); fpPaint(); fpArm(); });
     fpTr.addEventListener('pointercancel', function () { fpDrag = false; scrub = null; $('fp').classList.remove('drag'); fpPaint(); fpArm(); });
   }
+
+  // ---------- on a television: AirPlay on iPhone / iPad, Chromecast on Android (Chrome) — channels, Kan's library, films, radio ----------
+  // iPhone: the phone's own player hands the stream over. A film's subtitles are normally drawn by this page, so only while it is on
+  //   the television the server is asked for the same stream with the subtitles listed beside it (a track of its own, nothing converted for it).
+  // Android: the television opens the stream and the subtitle file by itself, and the phone becomes its remote.
+  var mir = { g: false, p: null, c: null, key: '', ts: null, t: 0, paused: false, swap: null, asked: false, busy: false };
+  function mirAir() { try { return !!(isIOS && video.webkitCurrentPlaybackTargetIsWireless); } catch (e) { return false; } }
+  function mirOn() { return mir.g || mirAir(); }
+  function mirT() { return mir.g && mir.key ? mir.t : video.currentTime || 0; }
+  function mirPaused() { return mir.g && mir.key ? mir.paused : video.paused; }
+  function mirSeek(t) { if (!mir.key) return; mir.t = t; mir.hold = Date.now(); mir.p.currentTime = t; mir.c.seek(); fpPaint(); }
+  function mirGo() {
+    if (!current) return;
+    dlog('mirror: asked');
+    if (isIOS && video.webkitShowPlaybackTargetPicker) { if (video.muted) setMuted(false); try { video.webkitShowPlaybackTargetPicker(); } catch (e) { dlog('mirror ' + e); } return; }
+    if (mir.c) { var q = cast.framework.CastContext.getInstance().requestSession(); if (q && q.catch) q.catch(function (e) { dlog('mirror: ' + e); if (e !== 'cancel') toast('לא נמצאה טלוויזיה לשיקוף ברשת הזאת'); }); return; }
+    toast(window.AndroidApp ? 'שיקוף באנדרואיד עובד כשפותחים את האפליקציה בדפדפן Chrome' : 'השיקוף עובד בדפדפן Chrome');
+  }
+  // ---- iPhone ----
+  function mirPlayAt(u, at) {
+    var go = function () { video.removeEventListener('loadedmetadata', go); if (at > 1) video.currentTime = at; var q = video.play(); if (q && q.catch) q.catch(function () {}); };
+    video.addEventListener('loadedmetadata', go); video.src = u; var pr = video.play(); if (pr && pr.catch) pr.catch(function () {});
+  }
+  function mirUnswap() { var w = mir.swap; mir.swap = null; w.ch.mirNo = true; dlog('mirror: the stream with subtitles does not open — without them'); mirPlayAt(w.old, w.at); toast('הכתוביות לא זמינות בשיקוף הזה'); }
+  function mirTracks(on) {
+    var L = [].slice.call(video.textTracks || []).filter(function (t) { return t.kind === 'subtitles' || t.kind === 'captions'; }), ch = current; if (!L.length) return;
+    var text = (ch.jfSubs || []).filter(isTextSub), at = -1, i;
+    if (on && ch.jfSub) { for (i = 0; i < text.length; i++) if (text[i].Index === ch.jfSub.idx) at = i; if (L.length !== text.length) { var nm = at < 0 ? '' : text[at].DisplayTitle || ''; at = 0; L.forEach(function (t, k) { if (t.label === nm) at = k; }); } }
+    L.forEach(function (t, k) { var m = k === at ? 'showing' : 'disabled'; if (t.mode !== m) t.mode = m; });
+  }
+  function mirIos() {
+    var ch = current, on = mirAir(); if (!ch) return;
+    if (mir.swap && mir.swap.ch === ch) { mirTracks(on); mir.swap.at = video.currentTime || mir.swap.at; return; }
+    if (!on || !ch.jfId || !ch.jfSub || ch.jfSubBurn || ch.mirNo || video.readyState < 2 || scrub != null) return;
+    var old = video.currentSrc || video.src || streamUrl; if (!/\/master\.m3u8/i.test(old)) { ch.mirNo = true; return; }
+    var u = old.replace(/&(SubtitleStreamIndex|SubtitleMethod|EnableSubtitlesInManifest)=[^&]*/gi, '') + '&SubtitleStreamIndex=' + ch.jfSub.idx + '&SubtitleMethod=Hls';
+    mir.swap = { ch: ch, old: old, at: video.currentTime || 0 }; dlog('mirror: with the subtitles beside it, from ' + Math.round(mir.swap.at)); mirPlayAt(u, mir.swap.at);
+  }
+  // ---- Android ----
+  function mirLoadApi() {
+    if (mir.asked || isIOS || !isTouch || window.AndroidApp || !/Android.*Chrome\//.test(navigator.userAgent)) return; mir.asked = true;
+    window.__onGCastApiAvailable = function (ok) {
+      if (!ok) { dlog('mirror: no Chromecast here'); return; }
+      try {
+        cast.framework.CastContext.getInstance().setOptions({ receiverApplicationId: chrome.cast.media.DEFAULT_MEDIA_RECEIVER_APP_ID, autoJoinPolicy: chrome.cast.AutoJoinPolicy.PAGE_SCOPED });
+        mir.p = new cast.framework.RemotePlayer(); mir.c = new cast.framework.RemotePlayerController(mir.p); dlog('mirror: ready');
+      } catch (e) { mir.c = null; dlog('mirror ' + e); }
+    };
+    var sc = document.createElement('script'); sc.src = 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1'; document.head.appendChild(sc);
+  }
+  function mirUrl(ch) {                                                           // what the television is given
+    if (ch.jfId && ch.jfDirect) return jfSpeed().then(function (br) { return jfStream2a(ch.jfId, 'gc' + Math.random().toString(36).slice(2, 12), false, Math.round(br), { a: ch.jfA, s: ch.jfS }); }).then(function (st) { return st.url; });   // the phone can show HEVC; a Chromecast often can't
+    var h = hls && hls.url; return Promise.resolve(h && /^https?:/.test(h) ? h : streamUrl);
+  }
+  function mirKey(ch) { return ch.key + '|' + (ch.jfSub ? ch.jfSub.idx : '') + '|' + (ch.jfA != null ? ch.jfA : ''); }
+  function mirLoad() {
+    var ch = current, k = mirKey(ch), at = ch.vod || ts ? video.currentTime || 0 : 0, M = chrome.cast.media; if (mir.key && mir.id === ch.key) at = mir.t;
+    mir.busy = true; mir.key = k; mir.id = ch.key; mir.ts = ts; mir.t = at; mir.paused = false; mir.seen = false; mir.hold = Date.now();
+    mirUrl(ch).then(function (u) {
+      var m3 = isM3U8(u) || !ch.radio, info = new M.MediaInfo(u, m3 ? 'application/x-mpegURL' : 'audio/mpeg'), rq;
+      info.streamType = ch.vod || ts ? M.StreamType.BUFFERED : M.StreamType.LIVE;
+      info.metadata = new M.GenericMediaMetadata(); info.metadata.title = ch.name || ''; if (ch.logo && /^https:/.test(ch.logo)) info.metadata.images = [{ url: ch.logo }];
+      rq = new M.LoadRequest(info); rq.autoplay = true; if (at > 1) rq.currentTime = at;
+      if (ch.jfSub && ch.jfSub.url) {
+        var t = new M.Track(1, M.TrackType.TEXT); t.trackContentId = ch.jfSub.url; t.trackContentType = 'text/vtt'; t.subtype = M.TextTrackType.SUBTITLES; t.name = 'כתוביות'; t.language = 'he';
+        info.tracks = [t]; rq.activeTrackIds = [1];
+      }
+      return cast.framework.CastContext.getInstance().getCurrentSession().loadMedia(rq);
+    }).then(function () { mir.busy = false; dlog('mirror: playing there'); }, function (e) {
+      mir.busy = false; dlog('mirror: ' + (e && e.message || e)); if (!mir.g || mir.key !== k) return;
+      toast('הטלוויזיה לא הצליחה לפתוח את זה'); try { cast.framework.CastContext.getInstance().endCurrentSession(true); } catch (x) {}
+    });
+  }
+  function mirQuiet() { if (!video.muted) setMuted(true); if (video.readyState >= 2 && !video.paused && stage.classList.contains('playing')) { video.pause(); if (hls) try { hls.stopLoad(); } catch (e) {} } if (activeAudio && !activeAudio.paused) activeAudio.pause(); }
+  function mirBack() {                                                            // the television was let go: go on here, from the same moment
+    var ch = current, t = mir.t, had = mir.key; mir.key = ''; mir.g = false; setMuted(false); if (!ch || !had || mir.id !== ch.key) return;
+    dlog('mirror: back to the phone at ' + Math.round(t));
+    if (!ch.vod && !ts) { play(ch, currentList, mode === 'browse'); return; }
+    if (hls) try { hls.startLoad(); } catch (e) {}
+    if (t > 1) video.currentTime = t; var q = video.play(); if (q && q.catch) q.catch(function () {});
+  }
+  function mirTick() {
+    var ok = !!(isIOS ? video.webkitShowPlaybackTargetPicker : mir.c || window.AndroidApp), ch = current; document.documentElement.classList.toggle('mir-ok', ok);
+    if (ch) mirLoadApi();
+    if (isIOS) mirIos();
+    else if (mir.p) {
+      var on = !!mir.p.isConnected;
+      if (!on && mir.g) mirBack();
+      mir.g = on;
+      if (on && !ch) { if (mir.key) { mir.key = ''; try { mir.c.stop(); } catch (e) {} } }
+      else if (on) {
+        if (!mir.busy && (mir.key !== mirKey(ch) || mir.ts !== ts) && (!(ch.vod || ts) || video.readyState >= 2)) mirLoad();
+        mirQuiet();
+        if (mir.key && !mir.busy && mir.p.isMediaLoaded) {
+          mir.seen = true; mir.paused = !!mir.p.isPaused; if (Date.now() - (mir.hold || 0) > 1500 && mir.p.currentTime > 0) mir.t = mir.p.currentTime;
+        } else if (mir.seen && !mir.busy && ch.vod && mir.t > (video.duration || 1e9) - 15) { mir.seen = false; mir.key = 'end'; video.dispatchEvent(new Event('ended')); }
+      }
+    }
+    var show = mir.g && ch && mode === 'player', el = $('mir-on'); document.body.classList.toggle('mirrored', mirOn()); el.classList.toggle('hidden', !show);
+    if (show) { var dv = ''; try { dv = cast.framework.CastContext.getInstance().getCurrentSession().getCastDevice().friendlyName; } catch (e) {} el.textContent = 'מוצג בטלוויזיה' + (dv ? ' · ' + dv : ''); }
+  }
+  if (isTouch) { setInterval(mirTick, 500); video.addEventListener('webkitcurrentplaybacktargetiswirelesschanged', mirTick); }
 
   // ---------- TV guide (EPG) ----------
   // Israeli channels: schedules come from FreeTV's public guide. The channel list is fetched live and matched
@@ -3644,7 +3752,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
   function vodPos() { var m = load('tv.vodpos', {}); return m && typeof m === 'object' ? m : {}; }
   function saveVodPos() {
     if (!current || !current.vod || !video.duration) return;
-    var t = video.currentTime, d = video.duration, m = vodPos();
+    var t = mirT(), d = video.duration, m = vodPos();
     if (t < 20 || t > d - 60) delete m[current.key];                // barely started or practically over: start fresh next time
     else m[current.key] = { t: Math.floor(t), d: Math.floor(d), at: Date.now() };
     if (current.jfId) jfProgress(current, t);
@@ -3660,7 +3768,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
     };
     if (video.readyState >= 1) go(); else video.addEventListener('loadedmetadata', go);
   }
-  setInterval(function () { if (mode === 'player' && current && current.vod && !video.paused) saveVodPos(); }, 5000);
+  setInterval(function () { if (mode === 'player' && current && current.vod && !mirPaused()) saveVodPos(); }, 5000);
   video.addEventListener('pause', saveVodPos);
   document.addEventListener('visibilitychange', function () { if (document.hidden) saveVodPos(); });
   window.addEventListener('pagehide', saveVodPos);
@@ -4266,7 +4374,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
   }
   setInterval(function () {
     var ch = current;
-    if (!ch || !ch.jfSub || !subCues.length || mode !== 'player') { subPaint(''); return; }
+    if (!ch || !ch.jfSub || !subCues.length || mode !== 'player' || mirOn()) { subPaint(''); return; }      // on a television through AirPlay / Chromecast: it draws them
     var t = video.currentTime - subShift, txt = '';
     for (var i = 0; i < subCues.length; i++) { var c = subCues[i]; if (t >= c.a && t <= c.b) { txt = (txt ? txt + '\n' : '') + c.t; } else if (c.a > t) break; }
     subPaint(txt);
