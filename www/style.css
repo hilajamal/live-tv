@@ -1114,7 +1114,7 @@ html:not(.touch) body:not(.radio) .tags{margin-top:8px}
 html:not(.touch) body:not(.radio) .e-desc{color:rgba(255,255,255,.8)}
 /* cards: the programme's picture */
 .card.cp .cpic{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover}
-.card.cp::before{content:"";position:absolute;top:0;right:0;bottom:0;left:0;z-index:1;background:linear-gradient(0deg,rgba(12,3,7,.95) 12%,rgba(12,3,7,.35) 58%,rgba(12,3,7,.45))}
+.shd{display:none}.card.cp .shd{display:block;position:absolute;top:0;right:0;bottom:0;left:0;z-index:1;background:linear-gradient(0deg,rgba(12,3,7,.95) 12%,rgba(12,3,7,.35) 58%,rgba(12,3,7,.45))}
 .card.cp .num,.card.cp .star,.card.cp .name,.card.cp .c-prog,.card.cp .logo{z-index:2}
 .card.cp .name{background:none!important}
 .card.cp .logo{top:10px!important;left:10px!important;right:auto!important;bottom:auto!important;width:92px!important;height:46px!important;display:flex;align-items:center;justify-content:flex-start;padding:0!important}
@@ -1122,7 +1122,7 @@ html:not(.touch) body:not(.radio) .e-desc{color:rgba(255,255,255,.8)}
 .card.cp .num{left:auto!important;right:12px!important;top:10px!important}
 .card.cp .name{display:none}
 /* sport today */
-.spcard{background:linear-gradient(160deg,#17543c,#0b2a1f)}.spcard::before{content:"";position:absolute;top:0;right:0;bottom:0;left:0;z-index:1;background:linear-gradient(0deg,rgba(6,20,14,.95) 12%,rgba(6,20,14,.2) 70%)}
+.spcard{background:linear-gradient(160deg,#17543c,#0b2a1f)}.card.spcard .shd{display:block;position:absolute;top:0;right:0;bottom:0;left:0;z-index:1;background:linear-gradient(0deg,rgba(6,20,14,.95) 12%,rgba(6,20,14,.2) 70%)}
 .spcard .sp-t,.spcard .sp-c{position:absolute;z-index:2;top:12px;font-size:18px;font-weight:700;line-height:1.2}.spcard .sp-t{right:12px;background:rgba(6,20,14,.75);padding:3px 10px;border-radius:8px}.spcard.now .sp-t{background:var(--accent)}.spcard .sp-c{left:12px;padding:3px 0;text-shadow:0 1px 6px #000}
 .card.spcard .name{z-index:2;background:none;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-weight:700}.spcard .jc-bar{z-index:2}
 /* the banner's "started … ago" */

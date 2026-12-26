@@ -607,7 +607,7 @@
     var bg = ch.logo ? '' : ' style="background:linear-gradient(135deg,hsl(' + hue(ch.name) + ',55%,32%),hsl(' + (hue(ch.name) + 40) % 360 + ',60%,18%))"';
     var ep = cardEpg(ch); if (ep) cls += ' has-prog';
     var cp = cardPic(ch); if (cp) cls += ' cp';                      // what's on now, as a picture; the channel's logo small above it
-    return '<div class="' + cls + '" data-k="' + esc(ch.key) + '"' + bg + '>' + (cp ? '<img class="cpic" loading="lazy" src="' + esc(cp) + '" alt="" onerror="this.parentNode.classList.remove(\'cp\');this.remove()">' : '') + '<span class="num">' + ch.num + '</span><span class="star">★</span><div class="logo">' + logo + '</div><div class="name">' + esc(shortName(ch)) + '</div>' + ep + '</div>';
+    return '<div class="' + cls + '" data-k="' + esc(ch.key) + '"' + bg + '>' + (cp ? '<img class="cpic" loading="lazy" src="' + esc(cp) + '" alt="" onerror="this.parentNode.classList.remove(\'cp\');this.remove()"><i class="shd"></i>' : '') + '<span class="num">' + ch.num + '</span><span class="star">★</span><div class="logo">' + logo + '</div><div class="name">' + esc(shortName(ch)) + '</div>' + ep + '</div>';
   }
 
   function cardPic(ch) {
@@ -4752,7 +4752,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
   function spCardHTML(o) {
     var p = o.spCard.p, ch = o.spCard.ch, live = p.s <= Date.now(), im = p.i || '';
     return '<div class="card jfcard spcard' + (live ? ' now' : '') + '" data-k="' + esc(o.key) + '">' + (im ? '<img loading="lazy" src="' + esc(im) + '" alt="" onerror="this.style.visibility=\'hidden\'">' : '') +
-      '<span class="sp-t">' + (live ? 'עכשיו' : (reminded(ch, p) ? ic('bell') : '') + hhmm(p.s)) + '</span><span class="sp-c">' + esc(shortName(ch)) + '</span><div class="name">' + esc(p.t) + '</div>' + (live ? '<i class="jc-bar"><b style="width:' + pct(p) + '%"></b></i>' : '') + '</div>';
+      '<i class="shd"></i><span class="sp-t">' + (live ? 'עכשיו' : (reminded(ch, p) ? ic('bell') : '') + hhmm(p.s)) + '</span><span class="sp-c">' + esc(shortName(ch)) + '</span><div class="name">' + esc(p.t) + '</div>' + (live ? '<i class="jc-bar"><b style="width:' + pct(p) + '%"></b></i>' : '') + '</div>';
   }
   function spOK(o) {
     var c = o.spCard; if (c.p.s <= Date.now() + 60e3) { enterPlayer(c.ch, all); return; }
