@@ -63,7 +63,11 @@ async def main():
             await ev("tvBack()"); await w(300); await enter()
             slow[0] = True; await ev('window.__stall=true'); await film(); await w(4500); await pg.screenshot(path='/tmp/pb_%s_load.png' % name); t = await tap('#jl-back'); slow[0] = False; await ev('window.__stall=false')
             res['a film that loads: "%s" → library' % t] = t is not None and await vod() and not await ev("document.body.classList.contains('player')")
-            await film(); await w(3500); await shown(); await w(400); await pg.screenshot(path='/tmp/pb_%s_film.png' % name)
+            await film()
+            for _ in range(80):                                   # a fresh test server takes 9 seconds over its first film, like a real one
+                await w(250)
+                if await ev("(()=>{const v=document.getElementById('video');return v.readyState>=3&&v.currentTime>1&&!document.body.classList.contains('jfl')})()"): break
+            await w(600); await shown(); await w(400); await pg.screenshot(path='/tmp/pb_%s_film.png' % name)
             under = await ev("""(()=>{const top=(id,cls)=>{const e=document.getElementById(id),h=e.innerHTML,c=e.className,p=e.style.cssText;e.classList.remove('hidden');e.style.pointerEvents='auto';if(!e.innerHTML)e.innerHTML='<div class="sb"><div>שורה</div></div>';
                 const t=id==='subs'?e.firstElementChild:e,r=t.getBoundingClientRect(),x=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2),ok=!!x&&(e===x||e.contains(x));e.className=c;e.innerHTML=h;e.style.cssText=p;return ok};return ['subs','skip','jfnext','langpick'].filter(i=>!top(i))})()"""); res['what belongs on the film is above it %s' % under] = not under
             res['the film\'s buttons are inside the screen, none on another'] = await ev("(()=>{const b=[...document.querySelectorAll('#fp button,#fp-track')].filter(e=>e.offsetParent).map(e=>e.getBoundingClientRect());return b.length>=6&&b.every(r=>r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&r.height>=40)&&!b.some((x,i)=>b.some((y,k)=>k>i&&x.left<y.right-1&&y.left<x.right-1&&x.top<y.bottom-1&&y.top<x.bottom-1))})()")
