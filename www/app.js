@@ -4709,7 +4709,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
     var what = apkAsk; apkAsk = null; $('apkup').classList.add('hidden');
     var acts = go && (what === 'old' || apkCan());
     // put off: tomorrow. Tried: Android closes the app when it is allowed to install, so the next opening goes on from here at once
-    save('tv.apk.later', acts ? 0 : Date.now()); localStorage.setItem('tv.apk.try', acts ? String(Date.now()) : '0'); if (acts) apkQuiet = Date.now() + 5 * 6e4;
+    var again = acts && what === 'new'; save('tv.apk.later', again ? 0 : Date.now()); localStorage.setItem('tv.apk.try', again ? String(Date.now()) : '0'); if (acts) apkQuiet = Date.now() + 5 * 6e4;
     if (!acts) return;
     if (what === 'old') { try { AND.removeOld(); } catch (e) {} return; }
     apkPack(); toast('מוריד… עוד רגע המכשיר ישאל אם להתקין');
