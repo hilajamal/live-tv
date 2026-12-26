@@ -606,15 +606,9 @@
     var cls = 'card' + (favs.indexOf(ch.key) >= 0 ? ' is-fav' : '') + (dead[ch.key] ? ' dead' : '') + (current && current.key === ch.key ? ' playing-now' : '') + (picked === ch ? ' picked' : '');
     var bg = ch.logo ? '' : ' style="background:linear-gradient(135deg,hsl(' + hue(ch.name) + ',55%,32%),hsl(' + (hue(ch.name) + 40) % 360 + ',60%,18%))"';
     var ep = cardEpg(ch); if (ep) cls += ' has-prog';
-    var cp = cardPic(ch); if (cp) cls += ' cp';                      // what's on now, as a picture; the channel's logo small above it
-    return '<div class="' + cls + '" data-k="' + esc(ch.key) + '"' + bg + '>' + (cp ? '<img class="cpic" loading="lazy" src="' + esc(cp) + '" alt="" onerror="this.parentNode.classList.remove(\'cp\');this.remove()"><i class="shd"></i>' : '') + '<span class="num">' + ch.num + '</span><span class="star">★</span><div class="logo">' + logo + '</div><div class="name">' + esc(shortName(ch)) + '</div>' + ep + '</div>';
+    return '<div class="' + cls + '" data-k="' + esc(ch.key) + '"' + bg + '>' + '<span class="num">' + ch.num + '</span><span class="star">★</span><div class="logo">' + logo + '</div><div class="name">' + esc(shortName(ch)) + '</div>' + ep + '</div>';
   }
 
-  function cardPic(ch) {
-    if (isTouch || ch.radio) return '';
-    var nn = nowNext(ch), u = nn && nn.now && nn.now.i || '';
-    return u.replace(/dstw=\d+/, 'dstw=400').replace(/dsth=\d+/, 'dsth=225');
-  }
   // "FreeTV" in a channel's name only takes room (its logo says it already)
   function shortName(ch) { return (ch.name || '').replace(/^\s*free\s*tv\s+/i, '').replace(/\s+free\s*tv\s*$/i, '') || ch.name; }
   function cardEpg(ch) {
@@ -694,10 +688,16 @@
     }, quick ? 200 : 0);
   }
 
-  var previewT;
+  var previewT, movedAt = 0, movedN = 0;
+  // an arrow on the channels screen: a preview still loading is dropped at once, so the next press is never kept waiting
+  function browseMoved() {
+    var now = Date.now(); movedN = now - movedAt < 900 ? movedN + 1 : 0; movedAt = now;
+    clearTimeout(previewT); warmStop('');
+    if (current && !current.radio && !stage.classList.contains('playing')) { clearTimeout(stallT); try { if (hls) hls.stopLoad(); } catch (e) {} current = null; markPlaying(); }
+  }
+  function previewWait() { return movedN ? 600 : PREVIEW_DELAY; }                   // going past channels one after another: a little more rest before the stream is opened
   function showHero(ch) {
     if (!ch) return;
-    ambient(ch);
     if (ch.spCard) {
       var sp = ch.spCard.p, rc = ch.spCard.ch, lv = sp.s <= Date.now(); wantInfo(sp);
       $('hero-title').textContent = shortName(rc); $('hero-num').textContent = 'ערוץ ' + rc.num;
@@ -705,7 +705,7 @@
       var hs = $('hero-epg'); hs.innerHTML = '<div class="e-now"><span class="e-lbl">' + (lv ? 'עכשיו' : 'בהמשך') + '</span><span class="e-t">' + esc(sp.t) + '</span><span class="e-time">' + rng(sp) + '</span></div>' + (lv ? '<div class="g-bar"><i style="width:' + pct(sp) + '%"></i></div>' : '') + (sp.d ? '<p class="e-desc">' + esc(sp.d) + '</p>' : ''); hs.style.display = '';
       if (mode !== 'browse') return;
       clearTimeout(previewT); if (current && current.key === rc.key) return;
-      setStageLogo(rc); if (settings.preview && !isTouch) previewT = setTimeout(function () { play(rc, all, true); }, PREVIEW_DELAY); else stopPlayback();
+      setStageLogo(rc); if (settings.preview && !isTouch) previewT = setTimeout(function () { play(rc, all, true); }, previewWait()); else stopPlayback();
       return;
     }
     if (ch.jfCard) {
@@ -739,7 +739,7 @@
     clearTimeout(previewT);
     if (current && current.key === ch.key) return;
     setStageLogo(ch);
-    if (settings.preview && !isTouch && !editing) previewT = setTimeout(function () { if (rows[focus.r] && all.indexOf(ch) >= 0) play(ch, rows[focus.r].items, true); }, PREVIEW_DELAY);   // (the list may have been swapped meanwhile: TV ↔ radio)
+    if (settings.preview && !isTouch && !editing) previewT = setTimeout(function () { if (rows[focus.r] && all.indexOf(ch) >= 0) play(ch, rows[focus.r].items, true); }, previewWait());   // (the list may have been swapped meanwhile: TV ↔ radio)
     else stopPlayback();
   }
   // radio: what is on air, written out in full on the big screen (no cut-off text)
@@ -1011,7 +1011,7 @@
     if (bin) x.responseType = 'arraybuffer';
     x.onload = function () { cb(x.status === 200 ? x : null); };
     x.onerror = x.ontimeout = function () { cb(null); };
-    x.send();
+    x.send(); return x;
   }
   function pickVariant(text, base, top) {
     var lines = text.split(/\r?\n/), v = [];
@@ -1026,16 +1026,24 @@
     v.forEach(function (x) { if (x.bw <= MAX_START_BW) best = x; });
     return best.u;
   }
-  function warmMedia(text, base) {
+  // what is being fetched ahead for a neighbour gives way the moment the viewer moves on: the network and the
+  // processor then belong to the key press and to the channel that was chosen
+  var warmRun = [];
+  function warmX(u, x) { if (x) { warmRun.push({ u: u, x: x }); if (warmRun.length > 24) warmRun.shift(); } }
+  function warmStop(keep) {
+    var L = warmRun; warmRun = [];
+    L.forEach(function (w) { if (w.u === keep) { warmRun.push(w); return; } if (w.x.readyState !== 4) { try { w.x.abort(); } catch (e) {} delete lastDeep[w.u]; } delete warming[w.u]; });
+  }
+  function warmMedia(text, base, own) {
     var lines = text.split(/\r?\n/), segs = [], init = null, ended = /#EXT-X-ENDLIST/.test(text);
     for (var i = 0; i < lines.length; i++) {
       var l = lines[i].trim();
       var m = /^#EXT-X-MAP:.*URI="([^"]+)"/.exec(l); if (m) init = abs(base, m[1]);
       if (l && l[0] !== '#') segs.push(abs(base, l));
     }
-    if (init) get(init, true, function () {});
+    if (init) warmX(own, get(init, true, function () {}));
     var seg = ended ? segs[0] : segs[Math.max(0, segs.length - 3)]; // where hls.js starts (live: 3 from the edge)
-    if (seg && !segCache[seg]) get(seg, true, function (x) { if (x && !init) segKeep(seg, x.response); });
+    if (seg && !segCache[seg]) warmX(own, get(seg, true, function (x) { if (x && !init) segKeep(seg, x.response); }));
   }
   var lastDeep = {};
   function warm(ch, deep) {
@@ -1046,7 +1054,7 @@
     if (deep) lastDeep[u] = Date.now();
     warming[u] = 1;
     try {
-      get(finalUrl(u) || u, false, function (x) {
+      warmX(u, get(finalUrl(u) || u, false, function (x) {
         delete warming[u];
         if (!x || !/#EXTM3U/.test(x.responseText)) return;
         var base = x.responseURL || u;
@@ -1056,13 +1064,13 @@
         var vu = pickVariant(x.responseText, base, true);
         if (vu) {
           variantFor[base] = vu;
-          get(vu, false, function (y) {
+          warmX(u, get(vu, false, function (y) {
             if (!y) return;
             plCache[vu] = { text: y.responseText, url: y.responseURL || vu, t: Date.now() };
-            warmMedia(y.responseText, y.responseURL || vu);
-          });
-        } else warmMedia(x.responseText, base);
-      });
+            warmMedia(y.responseText, y.responseURL || vu, u);
+          }));
+        } else warmMedia(x.responseText, base, u);
+      }));
     } catch (e) { delete warming[u]; }
   }
   function warmAround(list, ch, deep) {
@@ -1340,7 +1348,7 @@
     clearTimeout(stallT);
     var hadFrame = video.classList.contains('on');
     current = ch; currentList = list || all;
-    order = sourcesFor(ch); srcPos = 0;
+    order = sourcesFor(ch); srcPos = 0; warmStop(order[0]);
     if (!noPic || noPic.key !== ch.key || Date.now() - noPic.at > 60000) delete noShow[ch.key];
     setMuted(!!preview);
     // Samsung drops the picture when the stream changes: show the new channel's logo at once instead of a black screen
@@ -1452,6 +1460,7 @@
   video.addEventListener('playing', onStarted);
   video.addEventListener('playing', function () { if (current) delete retryN[current.key]; });
   function onStarted() {
+    if (!current && mode === 'browse') { try { video.pause(); } catch (e) {} return; }      // the preview that was left just now: not to be shown
     clearTimeout(stallT); status('');
     showTs();
     video.classList.remove('switching');
@@ -2388,7 +2397,7 @@
     var row = rows[focus.r];
     if (k === K.LEFT) focus.c = Math.min(row.items.length - 1, focus.c + 1);   // RTL: left = next
     if (k === K.RIGHT) focus.c = Math.max(0, focus.c - 1);
-    arrowAt = Date.now();
+    arrowAt = Date.now(); browseMoved();
     if (k === K.DOWN || k === K.CH_DOWN) { if (focus.r < rows.length - 1) { focus.r++; focus.c = Math.min(focus.c, rows[focus.r].items.length - 1); } }
     if (k === K.UP || k === K.CH_UP) { if (focus.r > 0) { focus.r--; focus.c = Math.min(focus.c, rows[focus.r].items.length - 1); } else focus.zone = 'top'; }
     applyFocus();
@@ -4846,7 +4855,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
     return { title: '⚽ ספורט היום', sport: true, items: out.slice(0, 16) };
   }
   function spCardHTML(o) {
-    var p = o.spCard.p, ch = o.spCard.ch, live = p.s <= Date.now(), im = p.i || '';
+    var p = o.spCard.p, ch = o.spCard.ch, live = p.s <= Date.now(), im = (p.i || '').replace(/dstw=\d+/, 'dstw=400').replace(/dsth=\d+/, 'dsth=225');
     return '<div class="card jfcard spcard' + (live ? ' now' : '') + '" data-k="' + esc(o.key) + '">' + (im ? '<img loading="lazy" src="' + esc(im) + '" alt="" onerror="this.style.visibility=\'hidden\'">' : '') +
       '<i class="shd"></i><span class="sp-t">' + (live ? 'עכשיו' : (reminded(ch, p) ? ic('bell') : '') + hhmm(p.s)) + '</span><span class="sp-c">' + esc(shortName(ch)) + '</span><div class="name">' + esc(p.t) + '</div>' + (live ? '<i class="jc-bar"><b style="width:' + pct(p) + '%"></b></i>' : '') + '</div>';
   }
@@ -4920,25 +4929,6 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
   }
 
   // ---------- the room's colour follows the picture in focus ----------
-  var ambT = null, ambOn = 0, ambKey = '';
-  function ambient(ch) {
-    clearTimeout(ambT); if (isTouch || !ch || !$('amb0')) return;
-    ambT = setTimeout(function () {
-      var key = ch.key; if (ambKey === key || mode !== 'browse') return; ambKey = key;
-      var set = function (c) { if (ambKey !== key) return; ambOn = 1 - ambOn; var a = $('amb' + ambOn), b = $('amb' + (1 - ambOn)); a.style.background = 'radial-gradient(ellipse at 85% 100%,' + c + ',transparent 62%)'; a.style.opacity = 1; b.style.opacity = 0; };
-      var plain = function () { set('hsl(' + hue(ch.name) + ',48%,24%)'); }, u = ch.spCard ? ch.spCard.p.i : picOf(ch); if (!u) { plain(); return; }
-      var im = new Image(); im.crossOrigin = 'anonymous'; im.onerror = plain;
-      im.onload = function () {
-        try {
-          var c = document.createElement('canvas'); c.width = 12; c.height = 8; var g = c.getContext('2d'); g.drawImage(im, 0, 0, 12, 8);
-          var d = g.getImageData(0, 0, 12, 8).data, r = 0, gr = 0, b = 0, w = 0;
-          for (var i = 0; i < d.length; i += 4) { var mx = Math.max(d[i], d[i + 1], d[i + 2]), sat = mx - Math.min(d[i], d[i + 1], d[i + 2]) + 6; r += d[i] * sat; gr += d[i + 1] * sat; b += d[i + 2] * sat; w += sat; }      // vivid parts weigh more
-          var m = Math.max(r, gr, b) / w || 1, k = 104 / m; set('rgb(' + Math.round(r / w * k) + ',' + Math.round(gr / w * k) + ',' + Math.round(b / w * k) + ')');
-        } catch (e) { plain(); }
-      };
-      im.src = u;
-    }, 650);
-  }
 
 
   // ---------- "something doesn't work": the whole technical report as a code to scan; it goes only to the phone that scans it ----------
@@ -5121,10 +5111,10 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
 
   // ---------- OK on a card: the card itself grows into the player ----------
   function growCard() {
-    var c = document.querySelector('#rows .card.focus'); if (isTouch || !c || !c.animate) return;
+    var c = document.querySelector('#rows .card.focus'); if (isTouch || isTizen || isWebOS || !c || !c.animate) return;      // (Samsung, LG: opening the channel comes before decoration)
     var im = c.querySelector('img'), src = im && im.naturalWidth && im.style.visibility !== 'hidden' ? im.src : '', a = c.getBoundingClientRect(), W = innerWidth, H = innerHeight;
     if (!a.width) return;
-    var g = document.createElement('div'); g.id = 'grow'; g.className = c.classList.contains('cp') ? 'pic' : ''; if (src) { var i = document.createElement('img'); i.src = src; g.appendChild(i); }
+    var g = document.createElement('div'); g.id = 'grow'; if (src) { var i = document.createElement('img'); i.src = src; g.appendChild(i); }
     g.style.cssText = 'left:' + a.left + 'px;top:' + a.top + 'px;width:' + a.width + 'px;height:' + a.height + 'px'; document.body.appendChild(g);
     var to = 'translate(' + (W / 2 - a.left - a.width / 2) + 'px,' + (H / 2 - a.top - a.height / 2) + 'px) scale(' + W / a.width + ',' + H / a.height + ')';
     var an = g.animate([{ transform: 'none', opacity: 1 }, { transform: to, opacity: .85, offset: .7 }, { transform: to, opacity: 0 }], { duration: 320, easing: 'cubic-bezier(.2,.7,.2,1)' });

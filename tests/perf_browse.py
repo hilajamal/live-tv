@@ -98,7 +98,7 @@ async def main():
         await pg.evaluate("__ev=[];__lt=[];__fr=[]")
         PRESSES = 12
         for i in range(PRESSES):
-            await pg.keyboard.press('ArrowLeft'); await pg.wait_for_timeout(450)
+            await pg.keyboard.press('ArrowLeft'); await pg.wait_for_timeout(int(os.environ.get('GAP', 450)))
         await pg.wait_for_timeout(400)
         await cdp.send('Tracing.end'); await done
         ev = await pg.evaluate("__ev"); lt = await pg.evaluate("__lt"); fr = await pg.evaluate("__fr.slice(1).map((t,i)=>t-__fr[i])")

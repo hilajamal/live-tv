@@ -33,8 +33,7 @@ async def main():
         ev = pg.evaluate; key = pg.keyboard.press; res = {}
         titles = await ev("[...document.querySelectorAll('.row-title')].map(e=>e.textContent)")
         res['sport today right after the main channels: ' + ' | '.join(titles[:3])] = any('ספורט היום' in t for t in titles) and titles.index('ספורט היום') == titles.index('ערוצים מרכזיים') + 1
-        res['cards show the programme'] = await ev("document.querySelectorAll('.card.cp .cpic').length") >= 4
-        res['picture fills the screen'] = await ev("(r=>r.width>=1900&&r.height>=1060)(document.getElementById('stage').getBoundingClientRect())")
+        res['small window, light cards (speed on TVs)'] = await ev("(r=>r.width<1000)(document.getElementById('stage').getBoundingClientRect()) && !document.querySelector('.cpic,#shade,#amb0')")
         await pg.wait_for_timeout(2500); await pg.screenshot(path='home1.png')
         await key('ArrowDown'); await pg.wait_for_timeout(1800); await pg.screenshot(path='home2.png')
         sp = await ev("[...document.querySelectorAll('.spcard')].map(e=>e.querySelector('.sp-t').textContent+' '+e.querySelector('.name').textContent)")
