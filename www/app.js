@@ -5093,7 +5093,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
 
   // ---------- voice search ----------
   var micF = false, micRec = null, SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  function micCan() { return !!((AND && (AND.voice || AND.installApk)) || (!AND && SR && window.isSecureContext && !isTizen && !isWebOS)); }
+  function micCan() { return !!((AND && (AND.voice || AND.installApk)) || (!AND && SR && window.isSecureContext && !isTizen && !isWebOS && !/Tizen|SMART-TV|SmartTV/i.test(navigator.userAgent))); }
   function micPaint() { var b = $('vod-mic'); b.classList.toggle('hidden', !(vodSrc === 'all' && micCan())); b.classList.toggle('f', micF && vodR < 0 && !isTouch); }
   function micGo() {
     if (AND) { if (AND.voice) AND.voice(); else { toast('חיפוש בקול צריך את האפליקציה החדשה'); mode = 'browse'; vodShow(false); applyFocus(); apkShow('new'); } return; }

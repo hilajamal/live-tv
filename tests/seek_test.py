@@ -67,7 +67,7 @@ async def main():
         await pg.wait_for_timeout(3000)
         if KIND == 'tizen': res['never asks for second 0 (Samsung can\'t)'] = await ev("__av.filter(x=>x.startsWith('ask')).every(x=>+x.split(' ')[1]>=1)")
         # titles
-        t = await ev("document.getElementById('cu-name').textContent")
+        t = await ev("document.getElementById('cu-prog').textContent")
         res['title: ' + ascii(t)] = '\u200f(' in t and ')\u200f' in t
         res['errors'] = errs
         for k, v in res.items(): print(k, ':', v)
