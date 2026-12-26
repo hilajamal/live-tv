@@ -215,6 +215,8 @@
     if (/ערוץ 24 צרפת/.test(n)) return false;
     if (c.key === 'Channel9.il' || /(^|\s)(ערוץ 9|Channel 9)(\s|$)/i.test(n)) return false;   // channel 9 (Russian) removed at Hila's request, Dec 2026
     if (/(^|\s)(ערוץ הכלכלה|ערוץ הקומדיה|Economy Channel|Comedy Channel|Reality Channel|Vacation Channel|RTG\b)/i.test(n)) return false;   // no guide for these (removed at Hila's request, Dec 2026)
+    if (/kabbal|קבלה לעם|kab\.tv/i.test(n + ' ' + (c.sources || []).join(' '))) return false;   // removed at Hila's request, Dec 2026
+    if (c.key === 'Now14.il' || /(^|\s)(עכשיו 14|ערוץ 14|(now|channel) ?14)(\s|$)/i.test(n)) return false;   // channel 14 removed for good at Hila's request, Dec 2026
     var g = groupOf(c);
     return g !== 'world' && g !== 'religious';                               // no "other languages" or "religion" rows (Hila's choice)
   }
@@ -737,7 +739,7 @@
     clearTimeout(previewT);
     if (current && current.key === ch.key) return;
     setStageLogo(ch);
-    if (settings.preview && !isTouch && !editing) previewT = setTimeout(function () { play(ch, rows[focus.r].items, true); }, PREVIEW_DELAY);
+    if (settings.preview && !isTouch && !editing) previewT = setTimeout(function () { if (rows[focus.r] && all.indexOf(ch) >= 0) play(ch, rows[focus.r].items, true); }, PREVIEW_DELAY);   // (the list may have been swapped meanwhile: TV ↔ radio)
     else stopPlayback();
   }
   // radio: what is on air, written out in full on the big screen (no cut-off text)
@@ -2896,7 +2898,7 @@
     epgUiT = setTimeout(function () {
       if (mode === 'browse') {
         var hadSp = rows.some(function (r) { return r.sport; }), fk = focusedChannel() && focusedChannel().key, ft = rows[focus.r] && rows[focus.r].title;
-        if (!isTouch && !editing && !hadSp && !isRadio() && sportRow()) {
+        if (!editing && !hadSp && !isRadio() && sportRow()) {
           buildRows(); rendered = {}; renderRows();
           for (var ri = 0; ri < rows.length; ri++) if (rows[ri].title === ft) { focus.r = ri; for (var ci = 0; ci < rows[ri].items.length; ci++) if (rows[ri].items[ci].key === fk) focus.c = ci; }
           applyFocus();
@@ -3226,7 +3228,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
       for (var c = c0; c < c1; c++) {
         var it = row.items[c];
         cards += '<div class="vc' + (it.tall ? ' tall' : '') + (it.logo ? ' lg' : '') + (r === vodR && c === vodC && !isTouch ? ' f' : '') + '" data-r="' + r + '" data-c="' + c + '"><div class="vi"><img loading="lazy" src="' + esc(it.img) + '" alt=""' + (vodSrc !== 'jf' ? ' onload="vcFit(this)"' : '') + ' onerror="this.style.visibility=\'hidden\'">' +
-          (it.pct ? '<i class="vpct"><b style="width:' + it.pct + '%"></b></i>' : '') + '</div><div class="vt">' + esc(it.t) + '</div></div>';
+          (it.pct ? '<i class="vpct"><b style="width:' + it.pct + '%"></b></i>' : '') + '</div><div class="vt">' + (it.when ? '<small>' + esc(it.when) + '</small>' : '') + esc(it.t) + '</div></div>';
       }
       html += '<div class="vr"><h3>' + icTitle(row.title) + '</h3><div class="vr-track">' + cards + '</div></div>';
     }
@@ -4726,7 +4728,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
     for (var i = 0; i < EMO.length; i++) if (t.indexOf(EMO[i][0]) === 0) return ic(EMO[i][1]) + esc(t.slice(EMO[i][0].length).replace(/^[\ufe0f\ufe0e\s]+/, ''));
     return esc(t.replace(/^(?:[\ud83c-\ud83e][\udc00-\udfff]|[\u2600-\u27bf]|[\ufe0f\u200d])+\s*/, ''));
   }
-  (function () { var b = document.querySelectorAll('.top-btn'); for (var i = 0; i < b.length; i++) { var s = b[i].children[0], h = icTitle(s.textContent + ' '); if (h.indexOf('<svg') === 0) s.innerHTML = h; } })();
+  (function () { var b = document.querySelectorAll('.top-btn'); for (var i = 0; i < b.length; i++) { var s = b[i].children[0], h = icTitle(s.textContent + ' '); if (h.indexOf('<svg') === 0) s.innerHTML = h; }  var q = document.querySelector('.vod-search span'); if (q) q.innerHTML = ic('search'); })();
 
   // ---------- sport today: the games on all the sports channels, live ones first ----------
   var GAME = /נגד|ליגה|ליגת|ליגות|גביע|מוקדמות|מחזור|גמר|טורניר|פורמולה|מוטו|nba|nfl|nhl|יורוליג|יורוקאפ|אליפות|ufc|טניס|גרנד|לה ליגה|פרמייר|בונדסליגה|סרייה|מונדיאל|יורו|אולימפי|כדורגל|כדורסל|מכבי|הפועל|בית"ר/i, RERUN = /חוזר|ש\.ח|ש"ח|תקציר|מהארכיון|קלאסי/;
@@ -4796,7 +4798,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
       (epg[epgOf[ch.key]] || []).forEach(function (p) {
         if (p.e <= now || !hit(p.t + ' ' + (p.d || ''))) return;
         var live = p.s <= now;
-        R.tv.push({ s: p.s + (hit(p.t) ? 0 : 1e13), t: p.t, m: (live ? 'עכשיו' : dayName(p.s) + ' ' + hhmm(p.s)) + ' · ' + shortName(ch), d: p.d || '', img: p.i || ch.logo || '', href: 'tv:' + ch.key + p.s, go: live ? go(ch) : function () { remindToggle(ch, p); } });
+        R.tv.push({ s: p.s + (hit(p.t) ? 0 : 1e13), t: p.t, m: (live ? 'עכשיו' : dayName(p.s) + ' ' + hhmm(p.s)) + ' · ' + shortName(ch), when: (live ? 'עכשיו' : dayName(p.s) + ' ' + hhmm(p.s)) + ' · ' + shortName(ch), d: p.d || '', img: p.i || ch.logo || '', href: 'tv:' + ch.key + p.s, go: live ? go(ch) : function () { remindToggle(ch, p); } });
       });
     });
     R.tv.sort(function (a, b) { return a.s - b.s; }); R.tv = R.tv.slice(0, 40);

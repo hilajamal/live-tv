@@ -1155,3 +1155,10 @@ html.touch #subs[data-size="0"] .sb div{font-size:16px}html.touch #subs[data-siz
 .row-title .ic{margin:0}
 .card.spcard .name{display:-webkit-box!important;position:absolute;top:auto!important;bottom:14px;left:14px;right:14px;padding:0!important;font-size:21px;line-height:1.2;text-align:right;color:#fff}
 body.tricking #subs{visibility:hidden}
+.card.spcard .name{height:auto!important;line-height:1.25;max-height:2.5em;overflow:hidden}
+html.touch .card.spcard .name{font-size:13px;left:8px;right:8px;bottom:8px}html.touch .spcard .sp-t,html.touch .spcard .sp-c{font-size:11px;top:6px}html.touch .spcard .sp-t{right:6px;padding:2px 6px}html.touch .spcard .sp-c{left:6px}
+.vc .vt small{display:block;font-size:.82em;font-weight:500;color:#e39ab0;margin-bottom:2px}
+#vod-q::-webkit-search-cancel-button{-webkit-appearance:none}
+html.touch .top-btn[data-action=vod],html.touch .top-btn[data-action=jf],html.touch .top-btn[data-action=search]{order:2}html.touch .top-btn.edit-only{order:3}
+@media(max-width:380px){html.touch .top-btn{padding:7px 8px;font-size:13px}}
+html.touch .card.spcard .name{font-size:12px;bottom:10px;max-height:none}

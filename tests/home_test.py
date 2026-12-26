@@ -61,6 +61,7 @@ async def main():
         await key('Escape'); await ev("window.tvSaver()"); await pg.wait_for_timeout(3000); await pg.screenshot(path='home7.png')
         res['screensaver'] = await ev("!!document.querySelector('#saver img.on') && /\\d\\d:\\d\\d/.test(document.getElementById('sv-c').textContent)")
         await key('ArrowLeft'); await pg.wait_for_timeout(200); res['any key closes it'] = await ev("document.getElementById('saver').classList.contains('hidden')")
+        res['channel 14 is gone for good'] = await ev("!/עכשיו 14|Now 14/.test(document.getElementById('rows').textContent)")
         res['errors'] = errs
         for k, v in res.items(): print(k, ':', v)
         print('HOME', 'PASS' if all(v is True for v in res.values() if not isinstance(v, list)) and not errs else 'FAIL'); await b.close()

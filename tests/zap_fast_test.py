@@ -10,7 +10,7 @@ async def main():
         b = await launch(p); pg = await (await b.new_context(viewport={'width': 1920, 'height': 1080}, user_agent='Mozilla/5.0 (SMART-TV; LINUX; Tizen 6.0) AppleWebKit/537.36 (KHTML, like Gecko) 76.0.3809.146/6.0 TV Safari/537.36')).new_page()
         await pg.add_init_script("window.tizen={tvinputdevice:{registerKey(){}},application:{getCurrentApplication(){return{exit(){}}}}};")
         errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); H = {'access-control-allow-origin': '*', 'cache-control': 'no-store'}; hits = {}; slow = {'v': 0}
-        names = [('Kan11.il', 'Kan 11'), ('Keshet12.il', 'Keshet 12'), ('Reshet13.il', 'Reshet 13'), ('Now14.il', 'Now 14'), ('X1.xx', 'One'), ('X2.xx', 'Two'), ('X3.xx', 'Three'), ('X4.xx', 'Four'), ('X5.xx', 'Five')]
+        names = [('Kan11.il', 'Kan 11'), ('Keshet12.il', 'Keshet 12'), ('Reshet13.il', 'Reshet 13'), ('Ch15.il', 'Ch 15'), ('X1.xx', 'One'), ('X2.xx', 'Two'), ('X3.xx', 'Three'), ('X4.xx', 'Four'), ('X5.xx', 'Five')]
         m3u = '#EXTM3U\n' + ''.join('#EXTINF:-1 tvg-id="%s" group-title="General",%s\nhttps://z.test/c%d/playlist.m3u8\n' % (i, n, k) for k, (i, n) in enumerate(names))
         async def route(r):
             u = r.request.url

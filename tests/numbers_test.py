@@ -28,8 +28,8 @@ async def main():
     for i in range(12): await pg.keyboard.press('ArrowUp'); await pg.wait_for_timeout(80)
     await pg.keyboard.press('ArrowDown'); await pg.wait_for_timeout(400)
     print('numbers:', nums)
-    want=['11 כאן 11','12 קשת 12','13 רשת 13','14 עכשיו 14','50 ONE','55 ספורט 5','99 ערוץ הכנסת','100 Some Channel']
-    ok &= nums[:7]==want[:7] and want[7] in nums and all(int(x.split()[0])>300 for x in nums if 'News' in x or 'English' in x or 'Reuters' in x or 'Al Jazeera' in x)   # English news: 301+
+    want=['11 כאן 11','12 קשת 12','13 רשת 13','50 ONE','55 ספורט 5','99 ערוץ הכנסת','100 Some Channel']
+    ok &= nums[:6]==want[:6] and want[6] in nums and all(int(x.split()[0])>300 for x in nums if 'News' in x or 'English' in x or 'Reuters' in x or 'Al Jazeera' in x)   # English news: 301+
     async def osd(): return await pg.evaluate("document.getElementById('osd-num').textContent+' '+document.getElementById('osd-title').textContent")
     for d in '55': await pg.keyboard.press(d)
     await pg.wait_for_timeout(2600); a=await osd(); print('typed 55 ->', a); ok &= a=='55 ספורט 5'
@@ -40,7 +40,7 @@ async def main():
     # entered from the sports row (ONE, Sport 5): ▲▼ still go by channel number over all channels — 50 ▼ 14, then ▲▲▲ 99
     await pg.evaluate("[...document.querySelectorAll('.row:not(.all-row) .card')].find(c=>c.querySelector('.name').textContent=='ONE').click()"); await pg.wait_for_timeout(400)
     await pg.keyboard.press('Enter'); await pg.wait_for_timeout(1500); a=await osd(); print('from sports row ->', a); ok &= a.startswith('50 ')
-    await pg.keyboard.press('PageDown'); await pg.wait_for_timeout(1200); a=await osd(); print('50 down ->', a); ok &= a.startswith('14 ')
+    await pg.keyboard.press('PageDown'); await pg.wait_for_timeout(1200); a=await osd(); print('50 down ->', a); ok &= a.startswith('13 ')
     for _ in range(3): await pg.keyboard.press('PageUp'); await pg.wait_for_timeout(1200)
     a=await osd(); print('14 up×3 ->', a); ok &= a.startswith('99 ')
     await pg.keyboard.press('Escape'); await pg.wait_for_timeout(500)

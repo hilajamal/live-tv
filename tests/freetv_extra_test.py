@@ -29,7 +29,7 @@ async def main():
     await pg.goto('http://127.0.0.1:8099/app/index.html'); await pg.wait_for_timeout(3000)
     rows=await pg.evaluate("[...document.querySelectorAll('.row')].map(r=>r.querySelector('.row-title').textContent.trim().replace(/\\d+$/,'')+': '+[...r.querySelectorAll('.card .name')].map(n=>n.textContent).join(', '))")
     for r in rows: print(r)
-    ok = any(r.startswith('✨ אירועים מיוחדים ב-FreeTV') and 'עומר אדם' in r for r in rows) and rows[0].startswith('✨') \
+    ok = any(r.startswith('אירועים מיוחדים ב-FreeTV') and 'עומר אדם' in r for r in rows) and rows[0].startswith('אירועים') \
          and any(r.startswith('בידור') for r in rows) and not any('כבדי שמיעה' in r for r in rows) and not errs
     # FreeTV's "ערוץ 13" is the channel already in the list: no second card, its stream becomes channel 13's backup
     no_dup = not any('ערוץ 13' in r for r in rows)

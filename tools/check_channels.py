@@ -4,7 +4,6 @@ Writes health.json {"at": ms, "bad": [links that answer but give no picture], "m
 Links the machine can't reach at all (Israel only) are not judged: they are listed under "blocked"."""
 import concurrent.futures as cf, json, re, subprocess, sys, time, urllib.request
 SRC = 'https://iptv-org.github.io/iptv/countries/il.m3u'
-FTV = 'https://web.freetv.tv/api/products/lives?platform=BROWSER&lang=HEB&maxResults=200'
 UA = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36'}
 def get(u, t=20): return urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=t).read()
 def links():
@@ -13,11 +12,8 @@ def links():
         l = l.strip()
         if l.startswith('#EXTINF'): name = l.split(',')[-1]
         elif l and l[0] != '#': out[l] = name
-    try:
-        for x in json.loads(get(FTV))['items']:
-            m = re.search(r'/live/([a-z0-9_]+?)/live\.livx', json.dumps(x.get('slides') or {}))
-            if m: out.setdefault('https://r.il.cdn-redge.media/livehls/oil/freetv/live/%s/live.livx/playlist.m3u8' % m.group(1), x.get('title', ''))
-    except Exception as e: print('freetv list:', e)
+    # FreeTV's own channel list opens only from Israel; the ones the app adds from it by itself are named here
+    for g in ('sport_5_4k', 'sport_5_4k_avc'): out.setdefault('https://r.il.cdn-redge.media/livehls/oil/freetv/live/%s/live.livx/playlist.m3u8' % g, g)
     return out
 def check(u):
     for n in range(2):

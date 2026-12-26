@@ -43,6 +43,9 @@ run "All TVs: home screen, sport today, reminders, one search, screensaver, repo
 run "Samsung: switching channels at once, without picture-logo-video steps" "ZAPFAST PASS" python3 zap_fast_test.py
 run "Samsung: films — pictures on the bar, skip intro, subtitles to taste" "EXTRAS PASS" python3 film_extras_test.py tizen
 run "Android TV: films — pictures on the bar, skip intro, subtitles to taste" "EXTRAS PASS" python3 film_extras_test.py android
+run "Samsung: 300 quick random presses — no error, no hang, always a way home" "MONKEY PASS" python3 monkey_test.py tizen 11 300
+run "Android TV: 300 quick random presses" "MONKEY PASS" python3 monkey_test.py android 12 300
+run "LG: 300 quick random presses" "MONKEY PASS" python3 monkey_test.py webos 13 300
 run "Samsung: moving inside a film — quick, picture not covered, nothing lost; brackets in titles" "SEEK PASS" python3 seek_test.py tizen
 run "Android TV: moving inside a film — quick, picture not covered, nothing lost; brackets in titles" "SEEK PASS" python3 seek_test.py android
 run "LG: moving inside a film — quick, picture not covered, nothing lost; brackets in titles" "SEEK PASS" python3 seek_test.py lg
@@ -69,7 +72,7 @@ run "TV: OK time bar (Sting-style) — OK pause, ◀▶ move, hold = faster, but
 run "TV + phone: concerts & plays from the Kan archive — browse, play, seek, back" "VOD PASS" python3 vod_test.py
 run "TV: FreeTV special/missing channels added automatically" "FREETV_EXTRA PASS" python3 freetv_extra_test.py
 run "TV + phone: TV guide screen"                        "phone errors: \[\]" python3 guide_test.py
-run "TV: radio list, guide, play, switch, opens on TV"   "after reload opens in: 📺" python3 radio_test.py
+run "TV: radio list, guide, play, switch, opens on TV"   "after reload opens in: טלוויזיה" python3 radio_test.py
 run "Samsung: radio list, guide, play, switch"           "after zap: גלי צה״ל \| playing: True" python3 radio_test.py tizen
 run "TV/Samsung/Android/computer/iPhone-size: TV↔radio by remote, tap, click" "iphone .* PASS" python3 switch_test.py tv tizen phone desktop iphone
 run "Phones+tablets 320–1024px: buttons uncovered, no cut text" "^PASS" python3 tap_layout_test.py
