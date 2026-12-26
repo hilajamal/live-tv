@@ -2835,7 +2835,7 @@
     $('fp-name').textContent = current.name || ''; $('fp-lang').classList.toggle('na', !cuAvail('lang'));
     if (pp !== fpPP) { fpPP = pp; $('fp-pp').innerHTML = '<svg viewBox="0 0 24 24"><path d="' + pp + '"/></svg>'; }
   }
-  function fpAt(e) { var r = $('fp-track').getBoundingClientRect(), d = video.duration || 0; scrub = Math.max(0, Math.min(d - 2, (e.clientX - r.left) / r.width * d)); fpPaint(); }
+  function fpAt(e) { var r = $('fp-track').getBoundingClientRect(), d = video.duration || 0; if (!(r.width > 0 && d > 0)) return; scrub = Math.max(0, Math.min(d - 2, (e.clientX - r.left) / r.width * d)); fpPaint(); }
   function fpStep(sec) {                                         // several taps add up; one jump once they stop
     var d = video.duration || 0; if (!(d > 0)) return;
     scrub = Math.max(0, Math.min(d - 2, (scrub != null ? scrub : mirT()) + sec)); fpPaint(); clearTimeout(scrubT); scrubT = setTimeout(function () { scrubGo(); fpPaint(); }, 450);

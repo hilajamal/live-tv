@@ -77,8 +77,10 @@ async def main():
                 q = await ev("(()=>{const r=document.getElementById('fp-track').getBoundingClientRect();return [r.left,r.width,r.top+r.height/2]})()"); seen = None; before = await now()
                 for i, (kind, f) in enumerate((('pointerdown', .5), ('pointermove', (to + .5) / 2), ('pointermove', to), ('pointerup', to))):
                     if kind == 'pointerup': seen = await ev("getComputedStyle(document.getElementById('fp-tip')).display + document.getElementById('fp-tip').textContent"); still = abs(await now() - before) < 3
+                    if to == .25 and kind == 'pointerup': await ev("document.body.classList.add('jfl');document.getElementById('jfload').classList.remove('hidden')")      # the film got stuck in the middle of a drag
                     if to == .75 and kind == 'pointerup': await pg.screenshot(path='/tmp/pb_%s_drag.png' % name)
                     await ev("([k,x,y])=>document.getElementById('fp-track').dispatchEvent(new PointerEvent(k,{bubbles:true,cancelable:true,clientX:x,clientY:y,pointerId:1,pointerType:'touch'}))", [kind, q[0] + q[1] * f, q[2]]); await w(120)
+                await ev("document.body.classList.remove('jfl');document.getElementById('jfload').classList.add('hidden')")
                 await w(1200); return seen, still, await now()
             for to in (.75, .25):
                 await shown()

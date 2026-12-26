@@ -1179,7 +1179,7 @@ html.touch #langpick,html.touch #vod-ask{z-index:58}
 html.touch #jl-title{padding:0 14px;box-sizing:border-box;max-width:100vw}
 
 /* ===== a film on a phone or tablet: its own controls — a bar to drag, pause in the middle, 10 seconds either way ===== */
-#fp.hidden,body.jfl #fp,body.pip #fp{display:none}
+#fp.hidden,body.pip #fp{display:none}
 #fp{position:fixed;top:0;right:0;bottom:0;left:0;z-index:53;pointer-events:none;color:#fff;display:flex;flex-direction:column;justify-content:space-between;opacity:0;transition:opacity .2s;
   background:linear-gradient(rgba(0,0,0,.6),transparent 26%,transparent 60%,rgba(0,0,0,.78));
   padding:calc(12px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left))}
@@ -1218,3 +1218,5 @@ body.mirrored #tctrl .only-mir,body.mirrored #fp .only-mir{background:var(--acce
 #mir-on{position:fixed;z-index:52;left:16px;right:16px;top:calc(50% - 110px);text-align:center;font-size:17px;font-weight:700;color:#fff;text-shadow:0 1px 6px #000;pointer-events:none}
 #mir-on.hidden{display:none}
 html.touch body.player:not(.filmt) #tctrl{left:16px;flex-wrap:wrap}
+body.jfl #fp:not(.drag){opacity:0}
+body.jfl #fp:not(.drag) button,body.jfl #fp:not(.drag) #fp-track{pointer-events:none}
