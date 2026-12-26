@@ -211,8 +211,10 @@ public class MainActivity extends Activity {
         /** favourites left by the earlier app on the clipboard: read once and wiped; anything else there is not touched */
         @JavascriptInterface public String takeClip() {
             final String[] out = { "" };
+            final boolean[] late = { false };                    // the page gave up waiting (busy start): leave the clipboard for the next try
             final java.util.concurrent.CountDownLatch l = new java.util.concurrent.CountDownLatch(1);
-            runOnUiThread(() -> {
+            runOnUiThread(() -> { synchronized (late) {
+                if (late[0]) return;
                 try {
                     android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
                     android.content.ClipData d = cm.getPrimaryClip();
@@ -221,9 +223,9 @@ public class MainActivity extends Activity {
                     if (t != null && t.toString().startsWith("HILATV1:")) { out[0] = t.toString(); cm.setPrimaryClip(android.content.ClipData.newPlainText("", "")); }
                 } catch (Exception ignored) {}
                 l.countDown();
-            });
-            try { l.await(500, java.util.concurrent.TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) {}
-            return out[0];
+            } });
+            try { l.await(1500, java.util.concurrent.TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) {}
+            synchronized (late) { late[0] = true; return out[0]; }
         }
         @JavascriptInterface public int apkVersion() { try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode; } catch (Exception e) { return 0; } }
         /** a newer app: downloaded and handed to Android's installer (asks the viewer to confirm) */
