@@ -7,12 +7,21 @@ IP = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.1
 AN = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36'
 CASES = {'iphone': (IP, 390, 844), 'iphone-side': (IP, 844, 390), 'iphone-small': (IP, 320, 568), 'ipad': (IP.replace('iPhone;', 'iPad;'), 820, 1180)} if ENGINE == 'webkit' or 'iphone' in sys.argv else {'android': (AN, 412, 915), 'tablet': (AN.replace(' Mobile', ''), 1280, 800)}
 M3U = '#EXTM3U\n' + ''.join('#EXTINF:-1 tvg-id="X%d.il@SD" group-title="General",Ch %d\nhttp://127.0.0.1:8099/live/kan11/live.livx/playlist.m3u8\n' % (i, i) for i in range(30))
+# Safari's engine on Linux has no HLS player: there the film is a clock (3 minutes), so that the page's part is still checked
+CLOCK = """(()=>{const P=HTMLMediaElement.prototype,S=new WeakMap(),g=v=>{let s=S.get(v);if(!s)S.set(v,s={t:0,at:0,on:false,src:false});return s},now=s=>Math.min(180,s.on?s.t+(performance.now()-s.at)/1000:s.t),fire=(v,...n)=>setTimeout(()=>n.forEach(x=>v.dispatchEvent(new Event(x))),30);
+ const def=(k,get,set)=>Object.defineProperty(P,k,{configurable:true,get,set});
+ def('duration',function(){return g(this).src?180:NaN}); def('readyState',function(){return g(this).src?4:0}); def('paused',function(){return !g(this).on}); def('videoWidth',()=>1280);
+ def('currentTime',function(){return now(g(this))},function(t){const s=g(this);s.t=+t;s.at=performance.now();fire(this,'seeking','seeked','timeupdate')});
+ const start=v=>{const s=g(v);if(window.__stall)return;if(!s.src){s.src=true;s.t=0;fire(v,'loadedmetadata','loadeddata','canplay')}};
+ def('src',function(){return this.getAttribute('data-src')||''},function(u){this.setAttribute('data-src',u);g(this).src=false;if(u)start(this)}); def('currentSrc',function(){return this.src});
+ P.load=function(){}; P.canPlayType=()=>'probably'; P.play=function(){start(this);const s=g(this);if(!s.src)return Promise.resolve();if(!s.on){s.on=true;s.at=performance.now()}fire(this,'play','playing');return Promise.resolve()}; P.pause=function(){const s=g(this);if(s.on){s.t=now(s);s.on=false;fire(this,'pause')}};
+ setInterval(()=>document.querySelectorAll('video').forEach(v=>{if(!v.paused)v.dispatchEvent(new Event('timeupdate'))}),250)})();"""
 async def main():
     async with async_playwright() as p:
         b = await launch(p); allok = True
         for name, (ua, vw, vh) in CASES.items():
             ctx = await b.new_context(viewport={'width': vw, 'height': vh}, is_mobile=True, has_touch=True, user_agent=ua, device_scale_factor=2)
-            await ctx.add_init_script(N.CREDS); pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+            await ctx.add_init_script(N.CREDS + (CLOCK if ENGINE == 'webkit' or 'clock' in sys.argv else '')); pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
             slow = [False]
             async def route(r):
                 u = r.request.url
@@ -52,7 +61,7 @@ async def main():
                 await ev("document.querySelectorAll('#vod-rows .vc')[0].click()"); await w(500)
                 if await ev("!document.getElementById('vod-ask').classList.contains('hidden')"): await ev("document.querySelector('#vod-ask button').click()")
             await ev("tvBack()"); await w(300); await enter()
-            slow[0] = True; await film(); await w(4500); await pg.screenshot(path='/tmp/pb_%s_load.png' % name); t = await tap('#jl-back'); slow[0] = False
+            slow[0] = True; await ev('window.__stall=true'); await film(); await w(4500); await pg.screenshot(path='/tmp/pb_%s_load.png' % name); t = await tap('#jl-back'); slow[0] = False; await ev('window.__stall=false')
             res['a film that loads: "%s" → library' % t] = t is not None and await vod() and not await ev("document.body.classList.contains('player')")
             await film(); await w(3500); await shown(); await w(400); await pg.screenshot(path='/tmp/pb_%s_film.png' % name)
             under = await ev("""(()=>{const top=(id,cls)=>{const e=document.getElementById(id),h=e.innerHTML,c=e.className,p=e.style.cssText;e.classList.remove('hidden');e.style.pointerEvents='auto';if(!e.innerHTML)e.innerHTML='<div class="sb"><div>שורה</div></div>';
