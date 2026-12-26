@@ -27,7 +27,7 @@ def wait_top(p, s):
         time.sleep(2)
     return False
 print(adb('install', 'old.apk', t=180)); adb('shell', 'monkey', '-p', 'com.hila.livetv', '-c', 'android.intent.category.LEANBACK_LAUNCHER', '1')
-time.sleep(45); shot('old_app_card'); key('DPAD_CENTER'); shot('downloading')
+time.sleep(9); key('PROG_YELLOW'); time.sleep(1); shot('old_app'); time.sleep(20); shot('old_app_card'); key('DPAD_CENTER'); shot('downloading')
 ok = wait_top('packageinstaller', 90); print('installer opened:', ok, top()); time.sleep(3); shot('installer')
 for step in range(8):                                    # "not allowed from this source" → settings → allow → back → install
     if 'com.hila.tv' in pkgs(): break
@@ -36,8 +36,8 @@ for step in range(8):                                    # "not allowed from thi
         if not press('Settings', 'Install'): key('DPAD_CENTER')
     elif 'settings' in top():
         f = [m for m in re.findall(r'<node [^>]*>', x) if 'Hila TV' in m]; key('DPAD_CENTER'); time.sleep(1); shot('allow'); key('BACK')
-    else:                                                # back in the old app: the card comes again; here at once
-        break
+    else:                                                # Android closed the app when it was allowed: open it again, the card is there at once
+        adb('shell', 'monkey', '-p', 'com.hila.livetv', '-c', 'android.intent.category.LEANBACK_LAUNCHER', '1'); time.sleep(12); shot('again'); key('DPAD_CENTER'); wait_top('packageinstaller', 60)
     time.sleep(5); shot('step%d' % step)
 print('packages:', pkgs()); a = 'com.hila.tv' in pkgs(); shot('installed')
 if 'packageinstaller' in top(): press('Open', 'Done')

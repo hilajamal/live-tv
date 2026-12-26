@@ -4696,7 +4696,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
   function apkShow(what) {
     var T = what === 'old' ? { t: 'Hila TV החדשה מותקנת', s: 'האפליקציה הישנה עוד נמצאת במכשיר. להסיר אותה?', l: [], n: 'אחרי OK המכשיר ישאל אם להסיר. מאשרים, וזהו.', b: 'OK — להסיר את הישנה' }
       : apkCan() ? { t: 'Hila TV חדשה מחכה לכם', s: 'סרטים שנפתחים מהר, הרצה מהירה ו-4K. מתקינים פעם אחת, בלי להסיר כלום.',
-        l: ['לוחצים OK, וההורדה מתחילה', 'אם המכשיר מבקש לאפשר התקנה מ-Hila TV, מאשרים וחוזרים', 'לוחצים "התקנה" ואז "פתיחה"'], n: 'המועדפים עוברים לבד. ל-VOD מתחברים שוב.', b: 'OK — להתקין עכשיו' }
+        l: ['לוחצים OK, וההורדה מתחילה', 'אם המכשיר מבקש לאפשר התקנה: נכנסים להגדרות, מאשרים את Hila TV, ופותחים שוב את האפליקציה', 'לוחצים "התקנה" ואז "פתיחה"'], n: 'המועדפים עוברים לבד. ל-VOD מתחברים שוב.', b: 'OK — להתקין עכשיו' }
       : { t: 'Hila TV חדשה מחכה לכם', s: 'סרטים שנפתחים מהר, הרצה מהירה ו-4K. מתקינים פעם אחת, בלי להסיר כלום.',
         l: [(isTouch ? 'פותחים בדפדפן:' : 'פותחים את האפליקציה Downloader ומקלידים:') + '<u dir="ltr">hilajamal.github.io/live-tv/tv.apk</u>', 'לוחצים "התקנה" ואז "פתיחה"'], n: 'אחרי ההתקנה מסמנים שוב את המועדפים ומתחברים ל-VOD.', b: 'OK — הבנתי' };
     apkAsk = what; $('au-t').textContent = T.t; $('au-s').textContent = T.s; $('au-n').textContent = T.n; $('au-go').textContent = T.b;
@@ -4708,7 +4708,8 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
   function apkClose(go) {
     var what = apkAsk; apkAsk = null; $('apkup').classList.add('hidden');
     var acts = go && (what === 'old' || apkCan());
-    save('tv.apk.later', Date.now() - (acts ? 864e5 - 6e5 : 0));                 // tried and still here in ten minutes: ask again; put off: tomorrow
+    // put off: tomorrow. Tried: Android closes the app when it is allowed to install, so the next opening goes on from here at once
+    save('tv.apk.later', acts ? 0 : Date.now()); localStorage.setItem('tv.apk.try', acts ? String(Date.now()) : '0'); if (acts) apkQuiet = Date.now() + 5 * 6e4;
     if (!acts) return;
     if (what === 'old') { try { AND.removeOld(); } catch (e) {} return; }
     apkPack(); toast('מוריד… עוד רגע המכשיר ישאל אם להתקין');
@@ -4733,6 +4734,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
     } catch (e) {}
   }
   setTimeout(function () { apkUnpack(8); }, 1500);
+  if (Date.now() - (+localStorage.getItem('tv.apk.try') || 0) < 36e5) { setTimeout(apkCheck, 1500); setTimeout(apkCheck, 4000); }
   setTimeout(apkCheck, 12000); setInterval(apkCheck, 60000);   // (only on the channels screen, once a day at most)
   var lastSeen = Date.now(); setInterval(function () { lastSeen = Date.now(); }, 2000);   // a frozen page (Android TV in the background) stops this clock
   setTimeout(checkUpdate, 300);          // right away: an update found in the first seconds is switched to at once (see resumedAt)
