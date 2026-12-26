@@ -40,6 +40,11 @@ jobs:
           python3 -m playwright install chromium >/dev/null; (python3 server.py >/dev/null 2>&1 &); sleep 2
           python3 tube_check.py || true
           python3 link_test.py real; pkill -f server.py || true
+      - name: From the phone to the television
+        working-directory: tests
+        run: |
+          (python3 server.py >/dev/null 2>&1 &); sleep 2
+          python3 tv_remote_test.py real | tee /tmp/tvr.txt; pkill -f server.py || true; grep -q 'TVREMOTE PASS' /tmp/tvr.txt
       - name: The app against it
         working-directory: tests
         run: |

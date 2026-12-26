@@ -1224,3 +1224,18 @@ body.jfl #fp:not(.drag) button,body.jfl #fp:not(.drag) #fp-track{pointer-events:
 #mir-how{display:block;font-size:14px;font-weight:400}
 body.jfl #mir-on{display:none}
 @media (max-height:520px){#mir-on{top:58px}#mir-on small{display:none}#mir-stop{height:40px;margin:4px auto}}
+
+/* "play it on the television" (phones) */
+#jl-tv{display:none}
+html.touch #jl-tv{display:block;position:fixed;top:calc(6px + env(safe-area-inset-top));left:calc(10px + env(safe-area-inset-left));height:44px;padding:0 16px;border-radius:22px;border:0;background:var(--accent);color:#fff;font:700 16px/1 inherit;font-family:inherit;pointer-events:auto}
+#jfload.mini #jl-tv{display:none!important}
+#tvpick{position:fixed;top:0;right:0;bottom:0;left:0;z-index:62;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.75)}
+#tvpick.hidden{display:none}
+.tp-box{width:88%;max-width:440px;max-height:86%;overflow:auto;box-sizing:border-box;padding:24px 20px 18px;border-radius:22px;text-align:center;color:#fff;background:linear-gradient(160deg,#2a0f1c,#170910);border:1px solid rgba(232,176,122,.25)}
+.tp-k{font-size:15px;color:#e8b07a}
+.tp-t{font-size:21px;font-weight:700;margin:6px 0 14px;line-height:1.25}
+.tp-s{font-size:16px;line-height:1.5;margin:0 0 12px;opacity:.9}
+.tp-box button{display:block;width:100%;margin:10px 0 0;min-height:52px;padding:8px 14px;border-radius:16px;border:0;background:var(--accent);color:#fff;font:700 17px/1.25 inherit;font-family:inherit}
+.tp-box button.tp-2{background:rgba(255,255,255,.12)}
+.tp-box small{display:block;font-size:13px;font-weight:400;opacity:.85;margin-top:3px}
+html.touch body.filmjf #fp .only-mir{display:flex!important}

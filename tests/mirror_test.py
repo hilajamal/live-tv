@@ -40,6 +40,8 @@ async def main():
                 sel = await ev("document.body.classList.contains('filmt')?'fp':'stage'"); await w(100)
                 if not await ev("document.getElementById('fp').classList.contains('on')||document.getElementById('stage').classList.contains('ctrl')"): await pg.touchscreen.tap(vw / 2, vh * .3); await w(350)
                 return sel
+            async def fcast():
+                a = await tap('#fp [data-p=cast]'); await w(1200); return a and await tap('#tvpick [data-tv=mir]')
             async def film():
                 await ev("document.querySelector('[data-action=jf]').click()"); await w(2300); await ev("[...document.querySelectorAll('.vt-tab')].find(e=>/סרטים/.test(e.textContent)).click()"); await w(700); await ev("document.querySelectorAll('#vod-rows .vc')[1].click()"); await w(600)
                 if await ev("!document.getElementById('vod-ask').classList.contains('hidden')"): await ev("document.querySelector('#vod-ask button').click()")
@@ -57,7 +59,7 @@ async def main():
                 await ev("document.querySelector('[data-t=next]').click()"); await w(4000); L = await C('loads'); res['next channel: the television follows'] = len(L) == 2 and L[1]['media']['contentId'] != L[0]['media']['contentId'] and await vid('paused')
                 res['a stop button in reach'] = await ev("(()=>{const e=document.getElementById('mir-stop'),r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return e.contains(document.elementFromPoint(x,y))&&r.height>=40&&r.left>=0&&r.right<=innerWidth})()"); await tap('#mir-stop'); await w(3500); res['let go: the channel plays on the phone, with sound'] = not await vid('paused') and not await vid('muted')
                 await ev("document.querySelector('[data-t=close]').click()"); await w(600); await film(); await controls(); await ev("document.getElementById('video').currentTime=40"); await w(1200); await controls()
-                res['a film: the button is there'] = await tap('#fp [data-p=cast]'); await w(2500); f = (await C('loads'))[-1]; await pg.screenshot(path='/tmp/mir_android_film.png')
+                res['a film: the button is there'] = await fcast(); await w(2500); f = (await C('loads'))[-1]; await pg.screenshot(path='/tmp/mir_android_film.png')
                 res['the film from the same moment (%s)' % f.get('currentTime')] = abs(f.get('currentTime', 0) - 42) < 4 and f['media']['streamType'] == 'BUFFERED' and '/Videos/' in f['media']['contentId']
                 tr = (f['media'].get('tracks') or [{}])[0]; res['subtitles as a track of their own, shown'] = tr.get('type') == 'TEXT' and 'Stream.vtt' in tr.get('trackContentId', '') and f.get('activeTrackIds') == [1]; res['not converted for them'] = 'SubtitleMethod=Encode' not in f['media']['contentId']
                 res['no second copy of the subtitles on the phone'] = (await ev("document.getElementById('subs').textContent")) == ''
@@ -69,8 +71,8 @@ async def main():
                 await w(3000); res['and nothing is opened again for it'] = await C('loads.length') == n
                 await ev("__c.ctx.endCurrentSession(true)"); await w(2500); t = await vid('currentTime'); res['let go: goes on here from there (%.0f)' % t] = 106 < t < 120 and not await vid('paused')
                 await w(600); res['subtitles are on the phone again'] = 'כתובית' in await ev("document.getElementById('subs').textContent")
-                await ev("__c.fail=1"); await controls(); await tap('#fp [data-p=cast]'); await w(3500); res['a television that can\'t: back to the phone'] = not await vid('paused') and 'end' in await C('cmd')
-                await ev("__c.fail=0"); await controls(); await tap('#fp [data-p=cast]'); await w(2500); await controls()
+                await ev("__c.fail=1"); await controls(); await fcast(); await w(3500); res['a television that can\'t: back to the phone'] = not await vid('paused') and 'end' in await C('cmd')
+                await ev("__c.fail=0"); await controls(); await fcast(); await w(2500); await controls()
                 for _ in range(4): await tap('[data-p=back]')
                 await w(1500); await tap('[data-p=close]'); await w(1200); res['out of the film: the television stops'] = (await C('cmd'))[-1] == 'stop'
                 pos = await ev("Object.values(JSON.parse(localStorage.getItem('tv.vodpos')||'{}')).map(x=>x.t)"); res['the place is kept %s' % pos] = any(60 < x < 118 for x in pos)
@@ -79,13 +81,18 @@ async def main():
                 await w(1500); await pg.screenshot(path='/tmp/mir_iphone_ch.png'); res['nothing changed in the channel'] = await ev('__a.src.length') == n0
                 res['a stop button in reach'] = await ev("(()=>{const e=document.getElementById('mir-stop'),r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return e.contains(document.elementFromPoint(x,y))&&r.height>=40&&r.left>=0&&r.right<=innerWidth})()"); await tap('#mir-stop'); await w(900); res['it opens the iPhone\'s list, and is gone once let go'] = await ev('__a.ask') == 2 and await ev("document.getElementById('mir-on').classList.contains('hidden')")
                 await ev("__a.on=false;document.querySelector('[data-t=close]').click()"); await w(600); await film(); await w(1000); n0 = await ev('__a.src.length'); res['subtitles on the phone first'] = 'כתובית' in await ev("document.getElementById('subs').textContent")
-                await ev("document.getElementById('video').currentTime=40"); await w(1500); await controls(); res['a film: the button is there'] = await tap('#fp [data-p=cast]'); await w(3000)
+                await ev("document.getElementById('video').currentTime=40"); await w(1500); await controls(); res['a film: the button is there'] = await fcast(); await w(3000)
                 S = await ev('__a.src'); t = await vid('currentTime'); res['the same film with the subtitles beside it'] = len(S) == n0 + 1 and 'SubtitleMethod=Hls' in S[-1] and 'SubtitleStreamIndex=' in S[-1] and 'Encode' not in S[-1]
                 res['from the same moment (%.0f)' % t] = 40 < t < 50 and not await vid('paused'); res['the phone does not draw them too'] = (await ev("document.getElementById('subs').textContent")) == ''
                 await ev("__a.on=false"); await w(1200); res['let go: the phone draws them again, nothing reopened'] = 'כתובית' in await ev("document.getElementById('subs').textContent") and len(await ev('__a.src')) == n0 + 1
                 await ev("tvBack()"); await w(800); nosub[0] = True; await ev("document.querySelectorAll('#vod-rows .vc')[2].click()"); await w(600)
                 if await ev("!document.getElementById('vod-ask').classList.contains('hidden')"): await ev("document.querySelector('#vod-ask button').click()")
                 await w(14000); await ev("__a.on=true"); await w(5000); S = await ev('__a.src'); res['a server that can\'t list them: the film goes on without'] = 'SubtitleMethod=Hls' in S[-2] and 'SubtitleMethod=Hls' not in S[-1] and not await vid('paused')
+                # one that takes it, gives up and lets go (her Samsung, Dec 2026): said, and the next try goes without the subtitles
+                await ev("__a.on=false;tvBack()"); await w(800); nosub[0] = False; stuck[0] = True; await ev("document.querySelectorAll('#vod-rows .vc')[4].click()"); await w(600)
+                if await ev("!document.getElementById('vod-ask').classList.contains('hidden')"): await ev("document.querySelector('#vod-ask button').click()")
+                await w(12000); await ev("__a.on=true"); await w(4000); await ev("__a.on=false"); await w(3800); tx = await ev("document.getElementById('toast').textContent"); await w(3000); S = await ev('__a.src'); g = await vid('paused'); await ev("__a.on=true"); await w(3000); S2 = await ev('__a.src')
+                res['a television that lets go: said, the phone goes on, next time without'] = 'בשיקוף' in tx and 'SubtitleMethod=Hls' not in S[-1] and not g and len(S2) == len(S); stuck[0] = False
                 # a television that takes the stream but never starts it: 20 seconds, then without the subtitles
                 await ev("__a.on=false;tvBack()"); await w(800); nosub[0] = False; stuck[0] = True; await ev("document.querySelectorAll('#vod-rows .vc')[3].click()"); await w(600)
                 if await ev("!document.getElementById('vod-ask').classList.contains('hidden')"): await ev("document.querySelector('#vod-ask button').click()")
