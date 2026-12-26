@@ -37,6 +37,13 @@ import androidx.media3.common.MimeTypes;
 public class MainActivity extends Activity {
     static MainActivity instance;
     static final String OLD = "com.hila.livetv";
+    static final int VOICE = 71;
+    @Override protected void onActivityResult(int req, int res, Intent d) {
+        super.onActivityResult(req, res, d);
+        if (req != VOICE || res != RESULT_OK || d == null) return;
+        java.util.ArrayList<String> r = d.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
+        if (r != null && !r.isEmpty()) js("window.tvVoice && window.tvVoice(" + org.json.JSONObject.quote(r.get(0)) + ")");
+    }
     private BgWebView web;
 
     /** With the screen off / app in the background the WebView normally tells the page it is hidden, and the
@@ -203,7 +210,12 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void nStop() { runOnUiThread(MainActivity.this::nStopNow); }
         @JavascriptInterface public void nPause(final boolean p) { runOnUiThread(() -> { if (nplayer != null) nplayer.setPlayWhenReady(!p); }); }
         /** bumped by hand whenever this native part changes; the page offers the update to TVs below android/NATIVE_VERSION */
-        @JavascriptInterface public int nativeVer() { return 5; }
+        @JavascriptInterface public int nativeVer() { return 6; }
+        /** voice search: Android's own "speak now" window (it holds the microphone, not this app) */
+        @JavascriptInterface public void voice() { runOnUiThread(() -> {
+            Intent i = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH).putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "he-IL");
+            try { startActivityForResult(i, VOICE); } catch (Exception e) { js("window.tvVoice && window.tvVoice('')"); }
+        }); }
         @JavascriptInterface public String pkg() { return getPackageName(); }
         /** the earlier Hila TV (other package name) still on this device: offer to remove it, Android asks to confirm */
         @JavascriptInterface public boolean hasOld() { if (OLD.equals(getPackageName())) return false; try { getPackageManager().getPackageInfo(OLD, 0); return true; } catch (Exception e) { return false; } }

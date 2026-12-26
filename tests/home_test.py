@@ -1,4 +1,4 @@
-# the new home screen and what came with it: sport today, reminders, one search, screensaver, report, "started … ago"
+# the new home screen and what came with it: sport today, reminders, one search, report, "started … ago"
 import asyncio, json, re, time, base64, io
 from PIL import Image, ImageDraw
 from playwright.async_api import async_playwright
@@ -58,9 +58,7 @@ async def main():
         await key('Escape'); await pg.wait_for_timeout(500)
         await ev("document.querySelector('[data-action=report]').click()"); await pg.wait_for_timeout(400); await pg.screenshot(path='home6.png')
         res['report with a code'] = await ev("!!document.querySelector('#report svg') && /Hila TV/.test(document.querySelector('#report pre').textContent)")
-        await key('Escape'); await ev("window.tvSaver()"); await pg.wait_for_timeout(3000); await pg.screenshot(path='home7.png')
-        res['screensaver'] = await ev("!!document.querySelector('#saver img.on') && /\\d\\d:\\d\\d/.test(document.getElementById('sv-c').textContent)")
-        await key('ArrowLeft'); await pg.wait_for_timeout(200); res['any key closes it'] = await ev("document.getElementById('saver').classList.contains('hidden')")
+        await key('Escape')
         res['channel 14 is gone for good'] = await ev("!/עכשיו 14|Now 14/.test(document.getElementById('rows').textContent)")
         res['errors'] = errs
         for k, v in res.items(): print(k, ':', v)

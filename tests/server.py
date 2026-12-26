@@ -82,10 +82,12 @@ class H(http.server.SimpleHTTPRequestHandler):
         AUTH={'AccessToken':'TOK1','User':{'Id':'U1','Name':'omri'}}
         if p=='/System/Info/Public': return out({'Id':'srv1','ServerName':'השרת של עמרי'})
         if p=='/QuickConnect/Initiate': H.QC['polls']=0; return out({'Code':'482913','Secret':'sec1'})
+        if p=='/QuickConnect/Authorize': return out(True)
+        if p=='/Sessions/Logout': return out({})
         if p=='/QuickConnect/Connect': H.QC['polls']+=1; return out({'Authenticated':H.QC['polls']>=2})
         if p=='/Users/AuthenticateWithQuickConnect': return out(AUTH)
         if p.startswith('/Users/Authenticate') and not (self.headers.get('Authorization') or '').startswith('MediaBrowser'): return out({},400)
-        if p=='/Users/AuthenticateByName': return out(AUTH) if body.get('Username')=='omri' and body.get('Pw')=='pw' else out({},401)
+        if p=='/Users/AuthenticateByName': return out(AUTH) if (body.get('Username'),body.get('Pw')) in (('omri','pw'),('hila','correct horse')) else out({},401)
         if p.startswith('/Items/') and '/Images/' in p:
             b=H.poster(); self.send_response(200); self.send_header('Content-Type','image/png'); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b); return
         if p.startswith('/Videos/') and p.endswith('Stream.vtt'):

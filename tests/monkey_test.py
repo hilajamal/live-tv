@@ -39,8 +39,8 @@ async def main():
         ev = pg.evaluate; rnd = random.Random(SEED); trail = []; bad = []; slow = 0
         keys = ['ArrowLeft'] * 6 + ['ArrowRight'] * 5 + ['ArrowUp'] * 5 + ['ArrowDown'] * 6 + ['Enter'] * 6 + ['Escape'] * 3 + ['PageUp', 'PageDown', '1', '5', '2', 'r', 'g', 'y', 'b', 'i', 'MediaPlayPause']
         STATE = """(()=>{const v=id=>{const e=document.getElementById(id);return !!e&&!e.classList.contains('hidden')&&getComputedStyle(e).display!=='none'};
-          return {player:document.body.classList.contains('player'),vod:v('vod'),guide:v('guide'),lang:v('langpick'),report:v('report'),saver:v('saver'),ask:v('vod-ask'),load:v('jfload'),focus:document.querySelectorAll('.card.focus,.top-btn.focus').length}})()"""
-        home = lambda s: not (s['player'] or s['vod'] or s['guide'] or s['lang'] or s['report'] or s['saver'])
+          return {player:document.body.classList.contains('player'),vod:v('vod'),guide:v('guide'),lang:v('langpick'),report:v('report'),ask:v('vod-ask'),load:v('jfload'),focus:document.querySelectorAll('.card.focus,.top-btn.focus').length}})()"""
+        home = lambda s: not (s['player'] or s['vod'] or s['guide'] or s['lang'] or s['report'])
         async def go_home():
             for n in range(12):
                 s = await ev(STATE)

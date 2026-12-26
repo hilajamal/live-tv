@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, real-jf]
-    paths: ['www/app.js', 'tests/real_jf*', '.github/workflows/jellyfin-real.yml']
+    paths: ['www/app.js', 'www/c.html', 'tests/link_test.py', 'tests/real_jf*', '.github/workflows/jellyfin-real.yml']
 permissions:
   contents: read
 jobs:
@@ -31,6 +31,12 @@ jobs:
       - name: Set up the server
         working-directory: tests
         run: python3 real_jf_setup.py
+      - name: Signing in from the phone, through the real message service
+        working-directory: tests
+        run: |
+          python3 -m playwright install chromium >/dev/null; (python3 server.py >/dev/null 2>&1 &); sleep 2
+          python3 tube_check.py || true
+          python3 link_test.py real; pkill -f server.py || true
       - name: The app against it
         working-directory: tests
         run: |

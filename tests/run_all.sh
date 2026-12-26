@@ -39,13 +39,17 @@ run "TV: after an update, back on the channel and playing"  "UPDATE_PLAY PASS" p
 run "Samsung: after an update, back on the channel and playing" "UPDATE_PLAY PASS" python3 update_play_test.py tizen 2
 run "Samsung: fast main screen"                          "BROWSE_FAST PASS" python3 browse_fast_test.py tizen
 run "All: surf channels without switching (▲▼ ◀▶ OK)"     "ZS PASS" python3 zs_test.py
-run "All TVs: home screen, sport today, reminders, one search, screensaver, report" "HOME PASS" python3 home_test.py
+run "All TVs: home screen, sport today, reminders, one search, report" "HOME PASS" python3 home_test.py
 run "Samsung: switching channels at once, without picture-logo-video steps" "ZAPFAST PASS" python3 zap_fast_test.py
 run "Samsung: films — pictures on the bar, skip intro, subtitles to taste" "EXTRAS PASS" python3 film_extras_test.py tizen
 run "Android TV: films — pictures on the bar, skip intro, subtitles to taste" "EXTRAS PASS" python3 film_extras_test.py android
 run "Samsung: 300 quick random presses — no error, no hang, always a way home" "MONKEY PASS" python3 monkey_test.py tizen 11 300
 run "Android TV: 300 quick random presses" "MONKEY PASS" python3 monkey_test.py android 12 300
 run "LG: 300 quick random presses" "MONKEY PASS" python3 monkey_test.py webos 13 300
+run "Signing in to the films from the phone: code on the TV, form on the phone, nothing readable on the way" "LINK PASS" python3 link_test.py
+run "Samsung: catching up with live, trailers, a film's own title, growing card, search by actor" "NEXT PASS" python3 next_test.py tizen
+run "Android TV: the same, and voice search" "NEXT PASS" python3 next_test.py android
+run "LG: the same" "NEXT PASS" python3 next_test.py webos
 run "Old Android package: install the new one by OK, favourites move, old one removed" "APKNOTE PASS" python3 apk_note_test.py
 run "Samsung: moving inside a film — quick, picture not covered, nothing lost; brackets in titles" "SEEK PASS" python3 seek_test.py tizen
 run "Android TV: moving inside a film — quick, picture not covered, nothing lost; brackets in titles" "SEEK PASS" python3 seek_test.py android

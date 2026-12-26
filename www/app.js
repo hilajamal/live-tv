@@ -1503,6 +1503,7 @@
     clearTimeout(previewT);
     if (ch.spCard) { spOK(ch); return; }
     if (ch.jfCard) { jfFromMain = true; jfPlay(ch.jfCard, ch.jfCard.t); jfFromMain = false; return; }
+    if (mode === 'browse') growCard();
     var nl = byNum(); if (nl.indexOf(ch) >= 0) list = nl;
     if (!current || current.key !== ch.key) play(ch, list, false);
     else { currentList = list; setMuted(false); }
@@ -1548,7 +1549,7 @@
     if (quiet && !$('osd').classList.contains('show')) return;
     $('osd-num').textContent = ch.num;
     $('osd-title').textContent = ch.name;
-    var cats = ch.vod ? (ch.prog || 'הופעות והצגות') : ch.cats.map(function (c) { return CAT_HE[c] || c; }).join(' · ');
+    var cats = ch.jfId ? filmMeta(ch) : ch.vod ? (ch.prog || 'הופעות והצגות') : ch.cats.map(function (c) { return CAT_HE[c] || c; }).join(' · ');
     $('osd-meta').textContent = cats + (favs.indexOf(ch.key) >= 0 ? ' · ★ מועדף' : '');
     var l = $('osd-logo'); l.onerror = function () { l.style.visibility = 'hidden'; }; if (ch.logo) { l.style.visibility = ''; l.src = ch.logo; } else l.style.visibility = 'hidden';
     $('osd').classList.add('show'); tsPeek();
@@ -1662,14 +1663,15 @@
   // ---------- remote control bar: OK in the player opens it (for remotes without colour / ⏪⏩ keys) ----------
   // ---------- the player bar (like Sting): OK opens it on the time bar; OK again pauses / plays;
   //            ◀ ▶ move along the bar (held: faster and faster), the picture jumps there once you stop; ▼ the buttons ----------
-  var cuFocus = 0, cuT = null, cuZone = 'bar', CU_ACTS = ['list', 'start', 'live', 'lang', 'conv', 'rep'];
+  var cuFocus = 0, cuT = null, cuZone = 'bar', CU_ACTS = ['list', 'start', 'live', 'chase', 'lang', 'conv', 'rep'];
   var jumpedAt = 0, scrub = null, scrubN = 0, scrubAt = 0, scrubT = null, cuTick = null;
   function cuOpen() { return $('cubar').classList.contains('show'); }
   function cuAvail(a) {
     if (a === 'rep') return true;
+    if (a === 'chase') return !!(ts && current && !current.vod && behindLive() > 60);
     if (a === 'lang') return !!(current && current.jfId && ((current.jfAudio || []).length > 1 || (current.jfSubs || []).length));
     if (a === 'conv') return !!(current && current.jfId && (current.jfDirect || jfCaps().hevc || (load('tv.jf.caps', {}) || {}).nohevc));
-    if (current && current.vod) return a !== 'live';
+    if (current && current.vod) return a !== 'live' && a !== 'chase';
     return a === 'list' ? !!chProgs(current).length : a === 'live' ? !!ts : canCatchup(current);
   }
   function cuBtns() { return $('cubar').querySelectorAll('.cu-btns button'); }
@@ -1717,7 +1719,8 @@
     $('cu-pp').textContent = video.paused ? '▶︎' : '❚❚';
     $('cu-conv').textContent = current.jfDirect ? 'המרה בשרת' : 'קובץ מקורי';
     $('cu-time').textContent = hms((at - sp.s) * unit) + ' / ' + hms((Math.min(now, sp.e) - sp.s) * unit);
-    $('cu-prog').innerHTML = vod ? esc(current.prog || '') : sp.p ? '<b>' + esc(sp.p.t) + '</b><span>' + rng(sp.p) + '</span>' : '';
+    if (current.jfId) $('cu-name').textContent = filmMeta(current);
+    $('cu-prog').innerHTML = vod ? esc(current.jfId ? current.name : current.prog || '') : sp.p ? '<b>' + esc(sp.p.t) + '</b><span>' + rng(sp.p) + '</span>' : '';
     var tip = $('cu-tip');
     if (scrub != null) {
       tip.textContent = vod ? fmtClock(at) : clockOf(at) + (now - at > 20000 ? '  ·  לפני ' + fmtBehind((now - at) / 1000) : '  ·  שידור חי');
@@ -1757,6 +1760,7 @@
     if (a === 'list') { cuHide(); if (current && current.vod) window.tvBack(); else plShow(); return; }
     if (a === 'rep') { cuHide(); reportShow(); return; }
     if (a === 'start') startOver();
+    else if (a === 'chase') chaseNext();
     else if (a === 'live') { if (ts) goLive(); else toast('כבר בשידור חי'); }
     else if (a === 'lang') { cuHide(); langOpen(); return; }
     else if (a === 'conv') { cuHide(); if (current && current.jfDirect) jfConvert('chosen', false); else jfOriginal(); return; }
@@ -2245,7 +2249,6 @@
 
   // ---------- back (also called by the Android wrapper) ----------
   window.tvBack = function () {
-    if (saverOn) { saverHide(); return true; }
     if (repOn) { reportHide(); return true; }
     if (remNow) { remClose(); return true; }
     if (coverWait) { closeCover(coverWait); return true; }
@@ -2301,7 +2304,7 @@
     var k = e.keyCode;
     if (k === 461) k = K.BACK_ESC;                                   // LG webOS back key
     if (coverWait) { e.preventDefault(); if (!e.repeat) coverKey(k); return; }
-    if ((saverOn || repOn || remNow || skipSeg) && plusKey(k, e)) { e.preventDefault(); lastInput = Date.now(); return; }
+    if ((repOn || remNow || skipSeg) && plusKey(k, e)) { e.preventDefault(); lastInput = Date.now(); return; }
     if (lang) { e.preventDefault(); if (!e.repeat || k !== K.ENTER) langKey(k); return; }
     if (apkAsk) { e.preventDefault(); if (k === K.ENTER && !e.repeat) apkClose(true); else if (k === K.BACK_TIZEN || k === K.BACK_ESC || k === K.BACKSPACE) apkClose(false); return; }
     if (k === 33) k = K.CH_UP;                                       // CH+ / CH- arrive as PageUp / PageDown on LG remotes and keyboards
@@ -3149,7 +3152,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
     $('vod-foot').textContent = src === 'jf' ? 'מהשרת שלך · OK צפייה · ▲ חיפוש והגדרות · חזור יציאה' : 'מהארכיון והספרייה החינמיים של כאן · OK צפייה · ▲ חיפוש · חזור יציאה';
     vodShow(true); $('vod-eps').classList.add('hidden');
     if (src === 'jf') { jfOpen(); return; }
-    if (src === 'all') { $('vod-q').placeholder = 'ערוץ, תוכנית, סרט, שחקן…'; $('vod-foot').textContent = 'מחפש יחד בערוצים, בלוח השידורים, בסרטים ובספריית כאן · OK צפייה או תזכורת · חזור יציאה'; if (!kanIdx) loadKanIndex(function () {}); if (vodQ) renderVod(); else { vodRows = []; vodR = -1; $('vod-rows').innerHTML = '<div class="ve-msg">מה מחפשים?</div>'; vodInfo(); } return; }
+    if (src === 'all') { $('vod-q').placeholder = 'ערוץ, תוכנית, סרט, שחקן…'; $('vod-foot').textContent = 'מחפש יחד בערוצים, בלוח השידורים, בסרטים ובספריית כאן · OK צפייה או תזכורת · חזור יציאה'; if (!kanIdx) loadKanIndex(function () {}); if (vodQ) renderVod(); else { vodRows = []; vodR = -1; micF = false; renderVod(); $('vod-rows').innerHTML = '<div class="ve-msg">מה מחפשים?</div>'; } return; }
     if (vodBase.length) { renderVod(); return; }
     $('vod-rows').innerHTML = '<div class="ve-msg">טוען את הספרייה של כאן…</div>';
     var show = function (r) {
@@ -3211,10 +3214,11 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
   var vodQT = null;
   $('vod-q').addEventListener('input', function () { clearTimeout(vodQT); var v = this.value; vodQT = setTimeout(function () { vodSearch(v); }, 250); });
   // the library takes the whole screen: nothing of the channels screen (clock, strip, cards) peeks out at the side
-  function vodShow(on) { $('vod').classList.toggle('hidden', !on); document.body.classList.toggle('vod-open', !!on); }
+  function vodShow(on) { if (!on) trailerStop(); $('vod').classList.toggle('hidden', !on); document.body.classList.toggle('vod-open', !!on); }
   function renderVod() {
     var jfm = vodSrc === 'jf';
-    var q = $('vod-q'); q.parentNode.classList.toggle('f', vodR < 0 && vodTop === (jfm ? JF_TABS.length : 0) && !isTouch);
+    var q = $('vod-q'); q.parentNode.classList.toggle('f', vodR < 0 && !(micF && vodSrc === 'all') && vodTop === (jfm ? JF_TABS.length : 0) && !isTouch);
+    micPaint();
     $('vod-set').classList.toggle('f', vodR < 0 && vodTop === JF_TABS.length + 1 && jfm && !isTouch);
     $('vod-tabs').innerHTML = jfm ? JF_TABS.map(function (t, i) {
       if (jfTabsData && t[0] !== 'home' && !(jfTabsData[t[0]] || []).length) return '';
@@ -3277,12 +3281,13 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
     var box = $('vod-info'); if (!box) return;
     var it = !isTouch && vodR >= 0 && vodRows[vodR] && vodRows[vodR].items[vodC];
     box.classList.toggle('hidden', !it);
-    if (!it) return;
+    if (!it) { trailerStop(); return; }
     $('vi-title').textContent = it.jf && it.jf.series && it.jf.type === 'Episode' ? it.jf.series : it.t;
     $('vi-meta').textContent = it.m || '';
     $('vi-desc').textContent = it.d || '';
     if (vodSrc !== 'jf' && !it.jf && !it.go) { kanDesc(it); if (it.pt) $('vi-meta').textContent = it.pt; }
     var pg = $('vi-prog'); if (pg) pg.innerHTML = it.pct && it.jf && it.jf.min ? '<i><b style="width:' + it.pct + '%"></b></i> נותרו ' + Math.max(1, Math.round(it.jf.min * (100 - it.pct) / 100)) + ' דק׳' : '';
+    trailerArm(it);
     clearTimeout(vodInfoT);
     vodInfoT = setTimeout(function () {
       var b = $('vi-bg'), u = it.bg || it.img || '';
@@ -3299,6 +3304,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
       renderEps(); return;
     }
     if (vodR < 0) {
+      if (vodSrc === 'all' && (k === K.LEFT || k === K.RIGHT)) { micF = k === K.LEFT && micCan(); renderVod(); return; }
       if (k === K.DOWN && vodRows.length) { vodR = 0; vodC = 0; }
       else if (vodSrc === 'jf' && (k === K.LEFT || k === K.RIGHT)) {                 // RTL, from the right: tabs · search · settings
         var d = k === K.LEFT ? 1 : -1, nt = vodTop + d;
@@ -3321,6 +3327,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
     if (vodLevel === 1) { playEpisode(vodEps[vodE]); return; }
     if (vodR < 0 && vodSrc === 'jf' && vodTop === JF_TABS.length + 1) { jfSetup(); return; }
     if (vodR < 0 && vodSrc === 'jf' && vodTop < JF_TABS.length) { if (vodRows.length) { vodR = 0; vodC = 0; } renderVod(); return; }
+    if (vodR < 0 && micF && vodSrc === 'all') { micGo(); return; }
     if (vodR < 0) { var q = $('vod-q'); q.focus(); try { q.click(); } catch (e) {} return; }      // the TV shows its keyboard
     var it = vodRows[vodR] && vodRows[vodR].items[vodC]; if (!it) return;
     if (it.go) { it.go(); return; }
@@ -3335,6 +3342,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
     if (k === K.ENTER || k === K.DOWN || k === 65376 /* Tizen keyboard Done */) {
       e.preventDefault(); $('vod-q').blur(); vodSearch($('vod-q').value); if (vodRows.length) { vodR = 0; vodC = 0; } renderVod(); return true;
     }
+    if (k === K.LEFT && !$('vod-q').value && vodSrc === 'all' && micCan() && !isTouch) { e.preventDefault(); $('vod-q').blur(); vodR = -1; micF = true; renderVod(); return true; }
     if (k === K.BACK_TIZEN || k === K.BACK_ESC || k === 65385 /* Tizen keyboard Cancel */) { e.preventDefault(); $('vod-q').blur(); vodR = -1; renderVod(); return true; }
     return true;
   }
@@ -4218,6 +4226,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
   video.addEventListener('waiting', function () { if (current && current.jfId && mode === 'player' && !jfL.on) jfLoad('טוען…'); });
   var jfFromMain = false, jfNoNative = {}, jfTextSubs = {};
   function jfPlay(it, title) {
+    trailerStop();
     if (vodBusy) return;
     var fromMain = jfFromMain || !!(current && current.fromMain && mode === 'player');
     var id = it.jf.id, sess = Math.random().toString(36).slice(2), nativeOk = !!(((NV && NV.full) || isWebOS) && !isTouch && !jfNoNative[it.jf.id]);
@@ -4372,10 +4381,47 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
     $('jfs').classList.toggle('on', !!jf);
     $('jfs-who').textContent = jf ? 'מחובר ל-' + (jf.sn || jf.s) + (jf.n ? ' בתור ' + jf.n : '') : '';
     jfsMsg(''); jfsCodeClear();
-    jfs.f = 0; jfsPaint();
+    jfs.f = 0; $('jfs').classList.toggle('link', !isTouch); if (isTouch) linkStop(); else linkStart(); jfsPaint();
+  }
+  // ---- signing in from the phone: the TV shows a code, the phone opens a form (c.html) with the server, name and password.
+  // The phone signs in to the server itself; what comes back here, through a public message service and locked with the key
+  // that is only in the code on the screen, is the server's address and a one-time approval (Quick Connect). Never the password. ----
+  var LINK_RELAY = 'https://ntfy.sh/', link = null;
+  function keyUrl(a) { return btoa(String.fromCharCode.apply(null, a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+  function linkStart() {
+    linkStop(); if (!window.nacl) { $('jfs').classList.remove('link'); return; }
+    var key = nacl.randomBytes(32), L = link = { key: key, topic: 'hilatv-' + keyUrl(nacl.hash(key).subarray(0, 18)), seen: {}, t0: Date.now() };
+    try {
+      var qr = qrcode(0, 'M'); L.url = UPDATE_BASE + 'c.html#' + keyUrl(key); qr.addData(L.url); qr.make();
+      $('jfs-lqr').innerHTML = qr.createSvgTag({ cellSize: 8, margin: 2, scalable: true }); $('jfs-lqr').setAttribute('data-url', L.url);
+    } catch (e) {}
+    try { if (window.EventSource) { L.es = new EventSource(LINK_RELAY + L.topic + '/sse'); L.es.onmessage = function (e) { linkLine(L, e.data); }; } } catch (e) {}
+    L.iv = setInterval(function () {
+      if (link !== L) return; if (Date.now() - L.t0 > 15 * 6e4) { linkStart(); return; }                       // a fresh code every quarter of an hour
+      var x = new XMLHttpRequest(); x.open('GET', LINK_RELAY + L.topic + '/json?poll=1&since=all', true); x.timeout = 8000;
+      x.onload = function () { if (x.status === 200) x.responseText.split('\n').forEach(function (l) { linkLine(L, l); }); }; x.send();
+    }, 8000);
+  }
+  function linkStop() { if (!link) return; clearInterval(link.iv); try { if (link.es) link.es.close(); } catch (e) {} link = null; $('jfs-lqr').innerHTML = ''; $('jfs-lqr').removeAttribute('data-url'); }
+  function linkLine(L, line) {
+    if (link !== L || L.busy || !line) return; var o = null;
+    try {
+      var j = JSON.parse(line); if (!j.message || L.seen[j.id]) return; L.seen[j.id] = 1;
+      var a = new Uint8Array(atob(j.message).split('').map(function (c) { return c.charCodeAt(0); })), m = nacl.secretbox.open(a.subarray(24), a.subarray(0, 24), L.key);
+      o = m && JSON.parse(decodeURIComponent(escape(String.fromCharCode.apply(null, m))));
+    } catch (e) { return; }
+    if (!o || !o.k || !/^https?:\/\/[^\s]+$/i.test(o.s || '')) return;                                             // only what the phone locked with this code
+    L.busy = true; jfsMsg('הטלפון אישר. מתחבר…');
+    jfReq('POST', '/Users/AuthenticateWithQuickConnect', { Secret: o.k }, o.s, '').then(function (r) {
+      try {
+        var n = nacl.randomBytes(24), c = nacl.secretbox(new Uint8Array([123, 34, 111, 107, 34, 58, 49, 125]), n, L.key), b = new Uint8Array(24 + c.length); b.set(n); b.set(c, 24);      // {"ok":1}
+        var y = new XMLHttpRequest(); y.open('POST', LINK_RELAY + L.topic, true); y.send(btoa(String.fromCharCode.apply(null, b)));
+      } catch (e) {}
+      save('tv.jf.last', o.s); jfsDone(o.s, String(o.n || ''), r);
+    }).catch(function () { L.busy = false; jfsMsg('השרת לא קיבל את האישור. סורקים שוב ומנסים.', true); linkStart(); });
   }
   function jfsClose() {
-    jfsCodeClear(); var a = document.activeElement; if (a && a.blur) a.blur();
+    linkStop(); jfsCodeClear(); var a = document.activeElement; if (a && a.blur) a.blur();
     $('jfs').classList.add('hidden');
     if ($('vod').classList.contains('hidden')) { mode = 'browse'; applyFocus(); } else { mode = 'vod'; renderVod(); }
   }
@@ -4444,6 +4490,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
   function jfsDo(a) {
     if (a === 'out') { jf = null; try { localStorage.removeItem('tv.jf'); } catch (e) {} vodBase = []; vodRows = []; toast('נותק מהשרת'); jfsClose(); if (vodSrc === 'jf') closeVod(); return; }
     if (a === 'close') { jfsClose(); return; }
+    if (a === 'type') { linkStop(); $('jfs').classList.remove('link'); jfs.f = 0; jfsPaint(); return; }
     if (jfs.busy) return;
     if (a === 'login') {
       var user = $('jfs-user').value.trim(), pw = $('jfs-pass').value;
@@ -4828,7 +4875,6 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
     var left = reminds.filter(function (r) { return r.s - now > -120e3 && r !== due; });
     if (left.length !== reminds.length) { reminds = left; save('tv.remind', reminds); }
     if (!due || (mode === 'player' && current && current.key === due.k)) return;
-    if (saverOn) saverHide();
     remNow = due; $('remind').innerHTML = ic('bell') + '<div><b>' + esc(due.t) + '</b><span>' + (due.s > now ? 'מתחיל עכשיו' : 'התחיל') + ' · ' + esc(due.n) + '</span></div><em><kbd>OK</kbd> מעבר לערוץ</em>';
     $('remind').classList.remove('hidden'); remT = setTimeout(remClose, 30000);
   }, 5000);
@@ -4836,7 +4882,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
 
   // ---------- one search for everything: channels, the guide, films and series, Kan's library ----------
   function searchAll(q) {
-    var gen = ++vodGen, words = q.toLowerCase().split(/\s+/), now = Date.now(), R = { ch: [], tv: [], jf: [], kan: [] };
+    var gen = ++vodGen, words = q.toLowerCase().split(/\s+/), now = Date.now(), R = { ch: [], tv: [], jf: [], who: [], kan: [] };
     var hit = function (t) { t = String(t || '').toLowerCase(); return words.every(function (w) { return t.indexOf(w) >= 0; }); };
     var go = function (ch) { return function () { mode = 'browse'; vodShow(false); enterPlayer(ch, all); }; };
     all.forEach(function (ch) {
@@ -4857,13 +4903,17 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
     var wait = (jf ? 1 : 0) + (kanIdx ? 0 : 1);
     var draw = function (first) {
       if (gen !== vodGen || vodQ !== q || vodSrc !== 'all') return;
-      vodRows = [['ch', '📺 ערוצים'], ['tv', '☰ בלוח השידורים'], ['jf', '🎬 סרטים וסדרות'], ['kan', '🎭 ספריית כאן']].filter(function (x) { return R[x[0]].length; }).map(function (x) { return { k: x[0], title: x[1], items: R[x[0]] }; });
+      vodRows = [['ch', '📺 ערוצים'], ['tv', '☰ בלוח השידורים'], ['jf', '🎬 סרטים וסדרות'], ['who', '🎬 בהשתתפות'], ['kan', '🎭 ספריית כאן']].filter(function (x) { return R[x[0]].length; }).map(function (x) { return { k: x[0], title: x[1], items: R[x[0]] }; });
       if (!vodRows.length) vodRows = [{ k: 'q', title: wait > 0 ? 'מחפש "' + q + '"…' : 'לא נמצא "' + q + '"', items: [] }];
       if (first) { vodR = 0; vodC = 0; } else if (vodR >= vodRows.length) vodR = 0;
       if (mode === 'vod' && vodLevel === 0) renderVod();
     };
     kan(); draw(true);
     if (!kanIdx) loadKanIndex(function () { wait--; kan(); draw(); });
+    if (jf) jfReq('GET', '/Persons?searchTerm=' + encodeURIComponent(q) + '&Limit=3&UserId=' + jf.u).then(function (r) {       // films with this actor or director
+      var ids = (r.Items || []).map(function (x) { return x.Id; }); if (!ids.length) return;
+      return jfReq('GET', '/Users/' + jf.u + '/Items?PersonIds=' + ids.join(',') + '&Recursive=true&IncludeItemTypes=Movie,Series&Limit=40' + JF_FIELDS).then(function (x) { R.who = (x.Items || []).map(jfItem); draw(); });
+    }).catch(function () {});
     if (jf) jfReq('GET', '/Users/' + jf.u + '/Items?searchTerm=' + encodeURIComponent(q) + '&Recursive=true&IncludeItemTypes=Movie,Series,Episode&Limit=40' + JF_FIELDS).then(function (r) { wait--; R.jf = (r.Items || []).map(jfItem); draw(); }).catch(function () { wait--; draw(); });
   }
 
@@ -4888,29 +4938,6 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
     }, 650);
   }
 
-  // ---------- screensaver: pictures from the films and the guide, a big clock and what's on ----------
-  var saverOn = false, saverI = 0, saverT = null, SAVER_MS = 8 * 60e3;
-  function saverPics() {
-    var out = [], kept = jf && load(jfLibKey(), null), seen = {};
-    var add = function (u, t) { if (u && !seen[u]) { seen[u] = 1; out.push([u, t]); } };
-    if (kept) Object.keys(kept).forEach(function (k) { if (Array.isArray(kept[k])) kept[k].slice(0, 400).forEach(function (x) { try { var it = jfItem(x); if (it.bg) add(it.bg, it.t); } catch (e) {} }); });
-    out.sort(function () { return Math.random() - 0.5; }); out = out.slice(0, 40);
-    all.slice(0, 40).forEach(function (ch) { var nn = nowNext(ch); if (nn && nn.now && nn.now.i) add(picOf(ch), nn.now.t + ' · ' + shortName(ch)); });
-    return out;
-  }
-  function saverNext(L) {
-    if (!saverOn) return; var x = L[saverI++ % L.length], a = $('sv' + (saverI % 2)), b = $('sv' + (1 - saverI % 2));
-    a.onload = function () { a.className = 'on p' + (saverI % 3); b.className = ''; $('sv-t').textContent = x[1]; };
-    a.onerror = function () { L.splice(L.indexOf(x), 1); if (L.length) saverNext(L); }; a.src = x[0];
-  }
-  function saverShow() {
-    var L = saverPics(); if (saverOn || L.length < 2) return; saverOn = true; $('saver').classList.remove('hidden'); saverClock(); saverNext(L); clearInterval(saverT);
-    saverT = setInterval(function () { saverClock(); if (Date.now() % 15000 < 1000) saverNext(L); }, 1000);
-  }
-  function saverClock() { var d = new Date(); $('sv-c').textContent = hhmm(+d); $('sv-d').textContent = d.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long' }); }
-  function saverHide() { saverOn = false; clearInterval(saverT); $('saver').classList.add('hidden'); lastInput = Date.now(); }
-  setInterval(function () { if (!saverOn && !isTouch && !document.hidden && (mode === 'browse' || mode === 'vod' || mode === 'guide' || (mode === 'player' && current && current.vod && video.paused)) && !coverWait && !apkAsk && Date.now() - lastInput > SAVER_MS) saverShow(); }, 5000);
-  window.tvSaver = saverShow;
 
   // ---------- "something doesn't work": the whole technical report as a code to scan; it goes only to the phone that scans it ----------
   var repOn = false;
@@ -4933,7 +4960,6 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
   // keys for the things above; true = used
   function plusKey(k, e) {
     var back = k === K.BACK_TIZEN || k === K.BACK_ESC || k === K.BACKSPACE || k === 461;
-    if (saverOn) { saverHide(); return true; }
     if (repOn) { if (back || k === K.ENTER) reportHide(); return true; }
     if (remNow && k === K.ENTER) { if (!e.repeat) remGo(); return true; }
     if (remNow && back) { remClose(); return true; }
@@ -4988,6 +5014,120 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
       .concat([{ n: 'להקדים חצי שנייה', act: function () { subShift -= 0.5; } }, { n: 'לאחר חצי שנייה', act: function () { subShift += 0.5; } }]);
   }
   function subShiftText() { return subShift ? 'סנכרון: ' + (subShift > 0 ? 'מאוחר ב-' : 'מוקדם ב-') + Math.abs(subShift) + ' שנ׳' : ''; }
+
+  // ================= 1.3: catching up with the broadcast, trailers, voice search, a film's own title, the card that grows =================
+  // ---------- behind the live broadcast: a little faster until it is reached ----------
+  var chase = 0, CHASE = [0, 1.25, 1.5];
+  function chaseNext() {
+    if (!ts || behindLive() < 30) { toast('כבר בשידור חי'); return; }
+    chase = CHASE[(CHASE.indexOf(chase) + 1) % CHASE.length]; chaseSet();
+    toast(chase ? 'מהירות ' + chase + ' עד השידור החי' : 'מהירות רגילה');
+  }
+  function chaseSet() { try { video.preservesPitch = true; video.playbackRate = chase || 1; } catch (e) {} chasePaint(); }
+  function chasePaint() {
+    var el = $('chase'), on = !!(chase && ts); el.classList.toggle('hidden', !on); if (!on) return;
+    var m = Math.max(1, Math.round(behindLive() / (chase - 1) / 60));
+    el.innerHTML = '<b dir="ltr">×' + chase + '</b> שידור חי בעוד ' + (m < 60 ? m + ' דק׳' : Math.floor(m / 60) + ':' + ('0' + m % 60).slice(-2) + ' שע׳');
+  }
+  setInterval(function () {
+    if (!chase) return;
+    if (!ts || !current || current.vod) { chase = 0; chaseSet(); return; }
+    if (!video.paused && video.playbackRate !== chase) chaseSet();                 // a jump opens the stream again at normal speed
+    if (behindLive() < 25 && behindLive() > 0) { chase = 0; chaseSet(); goLive(); return; }
+    chasePaint();
+  }, 1000);
+
+  // ---------- a film's line in the player: year, length, when it ends by the clock ----------
+  function filmMeta(ch) {
+    var it = ch.jfIt || {}, m = (it.m || '').split(' · '), dur = video.duration || (ch.jfMs && 0) || (it.jf && it.jf.min * 60) || 0, out = [];
+    if (it.jf && it.jf.type === 'Episode') m.shift();
+    m.forEach(function (x) { if (/^\d{4}$/.test(x) && (ch.name || '').indexOf(x) < 0 || /ד׳$|דק׳$/.test(x)) out.push(x); });
+    if (current === ch && dur > 60 && isFinite(dur)) out.push('נגמר ב-' + clockOf(Date.now() + Math.max(0, dur - (video.currentTime || 0)) * 1000));
+    return out.join(' · ') || 'VOD';
+  }
+
+  // ---------- resting on a film: its trailer plays quietly behind the title ----------
+  // the server's own trailer file, else the YouTube one the server knows of (YouTube's player, in a page of ours: t.html)
+  var tr = null, trT = null, trBad = load('tv.trailer.bad', 0);
+  function trailerStop() {
+    clearTimeout(trT); if (!tr) return; var x = tr; tr = null; clearTimeout(x.t);
+    var h = $('vi-tr'); h.classList.remove('on');
+    var v = h.querySelector('video'); if (v) { try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {} }
+    h.innerHTML = '';
+  }
+  function trailerArm(it) {
+    trailerStop();
+    if (isTouch || vodSrc === 'kan' || !jf || !it.jf || (it.jf.type !== 'Movie' && it.jf.type !== 'Series') || trBad >= 3) return;
+    trT = setTimeout(function () {
+      if (mode !== 'vod' || vodLevel) return;
+      var x = tr = { it: it }, same = function () { return tr === x && mode === 'vod' && !vodLevel && !vodBusy; };
+      jfReq('GET', '/Users/' + jf.u + '/Items/' + it.jf.id + '/LocalTrailers').catch(function () { return []; }).then(function (L) {
+        if (!same()) return;
+        if (L && L.length) { trailerFile(x, L[0]); return; }
+        jfReq('GET', '/Users/' + jf.u + '/Items/' + it.jf.id).then(function (d) {
+          if (!same()) return; var id = '';
+          (d.RemoteTrailers || []).some(function (r) { var m = /(?:youtu\.be\/|[?&]v=|\/embed\/)([\w-]{11})/.exec(r.Url || ''); if (m) id = m[1]; return !!m; });
+          if (id) trailerTube(x, id);
+        }).catch(function () {});
+      });
+    }, 2000);
+  }
+  function trailerOn(x) { if (tr !== x) return; clearTimeout(x.t); $('vi-tr').classList.add('on'); if (trBad) { trBad = 0; save('tv.trailer.bad', 0); } }
+  function trailerFail(x) { if (tr !== x) return; trailerStop(); trBad++; save('tv.trailer.bad', trBad); }       // a TV that can't: three times and no more
+  function trailerClear() { if (current || hls) { stopPlayback(); } }                                          // one picture decoder on a TV: the channel behind gives it up
+  function trailerFile(x, f) {
+    trailerClear(); var v = document.createElement('video'); v.muted = true; v.setAttribute('playsinline', ''); v.autoplay = true;
+    v.addEventListener('playing', function () { trailerOn(x); }); v.addEventListener('error', function () { trailerFail(x); }); v.addEventListener('ended', function () { if (tr === x) trailerStop(); });
+    v.src = jf.s + '/Videos/' + f.Id + '/stream.mp4?static=false&VideoCodec=h264&AudioCodec=aac&MaxHeight=720&VideoBitrate=4000000&ApiKey=' + jf.t;
+    $('vi-tr').appendChild(v); var p = v.play(); if (p && p.catch) p.catch(function () {});
+    x.t = setTimeout(function () { trailerFail(x); }, 15000);
+  }
+  function trailerTube(x, id) {
+    trailerClear(); var f = document.createElement('iframe'); f.setAttribute('allow', 'autoplay; encrypted-media'); f.tabIndex = -1; f.src = UPDATE_BASE + 't.html#' + id;
+    x.frame = f; $('vi-tr').appendChild(f); x.t = setTimeout(function () { trailerFail(x); }, 15000);
+  }
+  window.addEventListener('message', function (e) {
+    if (!tr || !tr.frame || e.source !== tr.frame.contentWindow) return;
+    if (e.data === 'tr:on') trailerOn(tr); else if (e.data === 'tr:end') trailerStop(); else if (e.data === 'tr:no') { trailerStop(); }   // (this one may not be shown outside YouTube: not the TV's fault)
+  });
+
+  // ---------- voice search ----------
+  var micF = false, micRec = null, SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  function micCan() { return !!((AND && (AND.voice || AND.installApk)) || (!AND && SR && window.isSecureContext && !isTizen && !isWebOS)); }
+  function micPaint() { var b = $('vod-mic'); b.classList.toggle('hidden', !(vodSrc === 'all' && micCan())); b.classList.toggle('f', micF && vodR < 0 && !isTouch); }
+  function micGo() {
+    if (AND) { if (AND.voice) AND.voice(); else { toast('חיפוש בקול צריך את האפליקציה החדשה'); mode = 'browse'; vodShow(false); applyFocus(); apkShow('new'); } return; }
+    if (micRec) { try { micRec.stop(); } catch (e) {} return; }
+    var r = micRec = new SR(); r.lang = 'he-IL'; r.interimResults = false; $('vod-mic').classList.add('on');
+    r.onresult = function (e) { window.tvVoice(e.results[0][0].transcript); };
+    r.onerror = function (e) { if (e.error !== 'aborted') toast(e.error === 'not-allowed' ? 'צריך לאשר את המיקרופון' : 'לא שמעתי. נסו שוב'); };
+    r.onend = function () { micRec = null; $('vod-mic').classList.remove('on'); };
+    try { r.start(); } catch (e) { micRec = null; }
+  }
+  // "a film with Tom Hanks", "look for Sport 5" → the words that matter
+  function micWords(t) {
+    var q = String(t || '').trim().replace(/[.?!]+$/, '').replace(/^(?:בבקשה\s+)?(?:תחפשי?|חפשי?|לחפש|תמצאי?|תראי? לי|תפתחי?|פתחי?|אני רוצה(?: לראות)?)\s+(?:לי\s+)?(?:את\s+)?/, '');
+    var by = q.replace(/^(?:סרטים|סרט|סדרות|סדרה|תוכניות|תוכנית)\s+(?:של|עם|על)\s+/, '');
+    return (by !== q ? by : q.replace(/^(?:הסרט|הסדרה|התוכנית|סרט|סדרה)\s+(?=[^\s\d])/, '')).trim();
+  }
+  window.tvVoice = function (t) {
+    var q = micWords(t); if (!q) { toast('לא שמעתי. נסו שוב'); return; }
+    if (mode !== 'vod' || vodSrc !== 'all') openVod('all');
+    micF = false; $('vod-q').value = q; vodSearch(q);
+  };
+  $('vod-mic').innerHTML = ic('mic'); $('vod-mic').addEventListener('click', function (e) { e.stopPropagation(); micGo(); });
+
+  // ---------- OK on a card: the card itself grows into the player ----------
+  function growCard() {
+    var c = document.querySelector('#rows .card.focus'); if (isTouch || !c || !c.animate) return;
+    var im = c.querySelector('img'), src = im && im.naturalWidth && im.style.visibility !== 'hidden' ? im.src : '', a = c.getBoundingClientRect(), W = innerWidth, H = innerHeight;
+    if (!a.width) return;
+    var g = document.createElement('div'); g.id = 'grow'; g.className = c.classList.contains('cp') ? 'pic' : ''; if (src) { var i = document.createElement('img'); i.src = src; g.appendChild(i); }
+    g.style.cssText = 'left:' + a.left + 'px;top:' + a.top + 'px;width:' + a.width + 'px;height:' + a.height + 'px'; document.body.appendChild(g);
+    var to = 'translate(' + (W / 2 - a.left - a.width / 2) + 'px,' + (H / 2 - a.top - a.height / 2) + 'px) scale(' + W / a.width + ',' + H / a.height + ')';
+    var an = g.animate([{ transform: 'none', opacity: 1 }, { transform: to, opacity: .85, offset: .7 }, { transform: to, opacity: 0 }], { duration: 320, easing: 'cubic-bezier(.2,.7,.2,1)' });
+    var end = function () { if (g.parentNode) g.parentNode.removeChild(g); }; an.onfinish = end; setTimeout(end, 600);
+  }
 
   // ---------- boot ----------
   if (/lite=1/.test(location.search)) document.body.classList.add('lite');

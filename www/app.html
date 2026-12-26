@@ -59,7 +59,8 @@
       <div id="eq"><i></i><i></i><i></i><i></i><i></i></div>
       <div id="tsbar"></div>
       <div id="plist"><div class="pl-head"><span id="pl-ch"></span><small>▲▼ דפדוף · OK צפייה · חזור — סגירה</small></div><div class="pl-items" id="pl-items"></div><div class="pl-desc" id="pl-desc"></div></div>
-      <div id="cubar"><div class="cu-head"><img id="cu-logo" alt=""><div class="cu-info"><div class="cu-ch"><span id="cu-num"></span><b id="cu-name"></b><span id="cu-eng"></span></div><div class="cu-prog" id="cu-prog"></div></div></div><div class="cu-row"><span class="cu-pp" id="cu-pp"></span><div class="cu-track"><div class="cu-avail" id="cu-avail"></div><div class="cu-fill" id="cu-fill"></div><div id="cu-trick"></div><div class="cu-knob" id="cu-knob"><span class="cu-tip" id="cu-tip"></span></div></div><span class="cu-time" id="cu-time"></span></div><div class="cu-btns"><button data-a="list">☰︎<small>כל התוכניות</small></button><button data-a="start">⏮︎<small>מההתחלה</small></button><button data-a="live">⇥<small>חזרה לשידור החי</small></button><button data-a="lang">🔊︎<small>שמע וכתוביות</small></button><button data-a="conv">⚙︎<small id="cu-conv">המרה בשרת</small></button><button data-a="rep">?<small>לא עובד?</small></button></div></div>
+      <div id="chase" class="hidden"></div>
+      <div id="cubar"><div class="cu-head"><img id="cu-logo" alt=""><div class="cu-info"><div class="cu-ch"><span id="cu-num"></span><b id="cu-name"></b><span id="cu-eng"></span></div><div class="cu-prog" id="cu-prog"></div></div></div><div class="cu-row"><span class="cu-pp" id="cu-pp"></span><div class="cu-track"><div class="cu-avail" id="cu-avail"></div><div class="cu-fill" id="cu-fill"></div><div id="cu-trick"></div><div class="cu-knob" id="cu-knob"><span class="cu-tip" id="cu-tip"></span></div></div><span class="cu-time" id="cu-time"></span></div><div class="cu-btns"><button data-a="list">☰︎<small>כל התוכניות</small></button><button data-a="start">⏮︎<small>מההתחלה</small></button><button data-a="live">⇥<small>חזרה לשידור החי</small></button><button data-a="chase">»<small>להשיג את השידור</small></button><button data-a="lang">🔊︎<small>שמע וכתוביות</small></button><button data-a="conv">⚙︎<small id="cu-conv">המרה בשרת</small></button><button data-a="rep">?<small>לא עובד?</small></button></div></div>
       <div id="rnow"></div>
       <div id="shade"></div>
       <div id="stage-status"></div>
@@ -99,14 +100,16 @@
 
   <div id="vod" class="hidden">
     <div id="vod-ask" class="hidden"></div>
-    <div class="vod-head"><h2 id="vod-title">🎭 ספריית כאן</h2><div id="vod-tabs"></div><div class="vod-search"><span>🔎</span><input id="vod-q" type="search" placeholder="חיפוש: אמן, הצגה, תוכנית…" autocomplete="off" enterkeyhint="search"></div><button id="vod-set" class="vod-set">⚙︎ <small>שרת</small></button></div>
-    <div id="vod-info" class="hidden"><img id="vi-bg" alt=""><div class="vi-text"><div id="vi-title"></div><div id="vi-meta"></div><div id="vi-desc"></div><div id="vi-prog"></div></div></div>
+    <div class="vod-head"><h2 id="vod-title">🎭 ספריית כאן</h2><div id="vod-tabs"></div><div class="vod-search"><span>🔎</span><input id="vod-q" type="search" placeholder="חיפוש: אמן, הצגה, תוכנית…" autocomplete="off" enterkeyhint="search"></div><button id="vod-mic" class="hidden" aria-label="חיפוש בקול"></button><button id="vod-set" class="vod-set">⚙︎ <small>שרת</small></button></div>
+    <div id="vod-info" class="hidden"><img id="vi-bg" alt=""><div id="vi-tr"></div><div class="vi-text"><div id="vi-title"></div><div id="vi-meta"></div><div id="vi-desc"></div><div id="vi-prog"></div></div></div>
     <div id="vod-rows"></div>
     <div class="vod-foot" id="vod-foot">מהארכיון והספרייה החינמיים של כאן · OK צפייה · ▲ חיפוש · חזור יציאה</div>
     <div id="vod-eps" class="hidden"><div class="ve-top"><img id="ve-img" alt="" onerror="this.style.visibility='hidden'" onload="this.style.visibility=''"><div><h3 id="ve-title"></h3><p id="ve-desc"></p></div></div><div id="ve-list"></div></div>
   </div>
   <div id="jfs" class="hidden"><div class="jfs-box">
-    <div class="jfs-top"><h2>🎞 VOD · חיבור לשרת Jellyfin</h2><button class="jfs-x" id="jfs-x">✕</button></div>
+    <div class="jfs-top"><h2>חיבור ל-VOD</h2><button class="jfs-x" id="jfs-x">✕</button></div>
+    <div id="jfs-link"><div id="jfs-lqr"></div><ol><li>סורקים עם מצלמת הטלפון</li><li>ממלאים בטלפון: שרת, שם משתמש וסיסמה</li><li>לוחצים "חיבור", והטלוויזיה נכנסת לבד</li></ol></div>
+    <button data-f="type" class="jfs-out jfs-type">אין טלפון ליד? להקליד כאן</button>
     <p class="jfs-sub">הספרייה הפרטית שלך: סרטים, סדרות וסרטונים מהשרת שבבית. הפרטים נשמרים רק במכשיר הזה. <b id="jfs-who"></b></p>
     <label class="jfs-l">כתובת השרת<input id="jfs-url" data-f="url" type="url" inputmode="url" placeholder="http://192.168.1.10:8096" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" dir="ltr"></label>
     <div class="jfs-cols">
@@ -137,7 +140,6 @@
   <div id="skip" class="hidden"><kbd>OK</kbd> דלג על הפתיח</div>
   <div id="remind" class="hidden"></div>
   <div id="report" class="hidden"></div>
-  <div id="saver" class="hidden"><img id="sv0" alt=""><img id="sv1" alt=""><div class="sv-in"><div id="sv-c"></div><div id="sv-d"></div><div id="sv-t"></div></div></div>
   <div id="apkup" class="hidden"><div class="au-box">
     <b id="au-t"></b><span id="au-s"></span><ol id="au-l"></ol><small id="au-n"></small>
     <div class="au-btns"><button id="au-go"></button><button id="au-later">חזור — הזכירו לי מחר</button></div>
@@ -148,6 +150,7 @@
 <script>if (/Tizen/i.test(navigator.userAgent) && !window.webapis) document.write('<script src="$WEBAPIS/webapis/webapis.js"><\/script>');</script>
 <script src="vendor/hls.min.js"></script>
 <script src="vendor/qrcode.js"></script>
+<script src="vendor/nacl.js"></script>
 <script>window.APP_V = __APP_V__; window.APP_VER = '__APP_VER__'; window.APP_CHANGES = [];</script>
 <script src="app.js"></script>
 </body>

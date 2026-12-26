@@ -27,6 +27,8 @@ html = html.replace('<script src="app.js"></script>', BOOT.replace('__JS__', lam
 # small libraries the app needs from this version on are inlined too (installed apps only carry the older ones)
 qr = open(os.path.join(root, 'vendor', 'qrcode.js'), encoding='utf-8').read()
 html = html.replace('<script src="vendor/qrcode.js"></script>', '<script>\n' + qr.replace('</script', '<\\/script') + '\n</script>')
+na = open(os.path.join(root, 'vendor', 'nacl.js'), encoding='utf-8').read()
+html = html.replace('<script src="vendor/nacl.js"></script>', '<script>\n' + na.replace('</script', '<\\/script') + '\n</script>')
 html = html.replace('__APP_V__', str(v))
 # the number people see: VERSION file (1.0.0, 1.0.1, …); the build time above only decides which copy is newer
 ver = open(os.path.join(root, '..', 'VERSION')).read().strip()

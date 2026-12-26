@@ -1,0 +1,5 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="referrer" content="strict-origin-when-cross-origin"><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p,iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:0}</style></head><body><div id="p"></div><script>
+var id=(/^#([\w-]{11})$/.exec(location.hash)||[])[1],say=function(x){parent.postMessage('tr:'+x,'*')};
+function onYouTubeIframeAPIReady(){new YT.Player('p',{videoId:id,playerVars:{autoplay:1,mute:1,controls:0,rel:0,playsinline:1,disablekb:1,fs:0,iv_load_policy:3},events:{onReady:function(e){e.target.mute();e.target.playVideo()},onStateChange:function(e){if(e.data===1)say('on');if(e.data===0)say('end')},onError:function(){say('no')}}})}
+if(id){var s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';s.onerror=function(){say('no')};document.body.appendChild(s)}else say('no')
+</script></body></html>

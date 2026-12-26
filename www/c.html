@@ -1,0 +1,77 @@
+<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>חיבור הטלוויזיה</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#1d0711;color:#f7eee9;font:17px/1.5 Heebo,-apple-system,Arial,sans-serif;padding:32px 20px}
+main{max-width:440px;margin:0 auto}h1{font-size:28px;line-height:1.2;margin:0 0 8px}p{margin:0 0 22px;color:#cbb3b8}
+label{display:block;font-weight:600;margin:0 0 18px}input{display:block;width:100%;height:54px;margin-top:6px;border:1px solid #6b3b4b;border-radius:14px;background:#12040a;color:#fff;font:inherit;font-weight:400;padding:0 16px}
+input:focus{outline:3px solid #ff7da2;outline-offset:1px;border-color:transparent}input[dir=ltr]{text-align:left}
+.pw{position:relative}.pw input{padding-left:86px}.pw button{position:absolute;left:6px;bottom:6px;height:42px;padding:0 12px;border:0;border-radius:10px;background:#3a1524;color:#fff;font:inherit;font-size:15px}
+#go{width:100%;min-height:58px;border:0;border-radius:29px;background:#d63d6c;color:#fff;font:700 20px Heebo,-apple-system,Arial,sans-serif;margin-top:4px}#go[disabled]{opacity:.6}
+#m{min-height:28px;margin:18px 0 0;font-weight:600;color:#ffd58a}#m.bad{color:#ff9a9a}small{display:block;color:#a88d94;margin-top:26px;font-size:14px}.hide{display:none}
+</style></head><body><main>
+<section id="form"><h1>חיבור הטלוויזיה ל-VOD</h1><p>ממלאים כאן, והטלוויזיה מתחברת לבד.</p>
+<form id="f"><label>כתובת השרת<input id="s" name="server" type="url" inputmode="url" dir="ltr" placeholder="jellyfin.example.com" autocomplete="url" autocapitalize="off" autocorrect="off" spellcheck="false" required></label>
+<label>שם משתמש<input id="u" name="username" dir="auto" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" required></label>
+<label class="pw">סיסמה<input id="p" name="password" type="password" dir="ltr" autocomplete="current-password"><button type="button" id="eye">הצגה</button></label>
+<button id="go">חיבור הטלוויזיה</button></form>
+<div id="m" role="status"></div><small>הסיסמה נשלחת ישר לשרת שכתבת. היא לא עוברת דרך הטלוויזיה ולא נשמרת כאן.</small></section>
+<section id="done" class="hide"><h1 id="dt">הטלוויזיה מחוברת</h1><p id="dp">אפשר לסגור את הדף ולחזור לטלוויזיה.</p></section>
+</main><script src="vendor/nacl.js"></script><script>
+(function () {
+  var $ = function (i) { return document.getElementById(i); }, RELAY = 'https://ntfy.sh/', busy = false;
+  var b64 = function (a) { return btoa(String.fromCharCode.apply(null, a)); }, un = function (s) { return new Uint8Array(atob(s.replace(/-/g, '+').replace(/_/g, '/')).split('').map(function (c) { return c.charCodeAt(0); })); };
+  var url = function (a) { return b64(a).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+  function msg(t, bad) { $('m').textContent = t; $('m').className = bad ? 'bad' : ''; }
+  var key = null, topic = '';
+  try { key = un(location.hash.slice(1)); if (key.length !== 32) key = null; } catch (e) {}
+  if (!key) { $('form').innerHTML = '<h1>הקוד לא נקרא</h1><p>פותחים שוב את VOD בטלוויזיה וסורקים את הקוד שעל המסך.</p>'; return; }
+  topic = 'hilatv-' + url(nacl.hash(key).subarray(0, 18));
+  history.replaceState(null, '', location.pathname);                      // the key does not stay in the address or the history
+  try { var o = JSON.parse(localStorage.getItem('hilatv.c') || '{}'); $('s').value = o.s || ''; $('u').value = o.u || ''; } catch (e) {}
+  $('eye').onclick = function () { var on = $('p').type === 'password'; $('p').type = on ? 'text' : 'password'; this.textContent = on ? 'הסתרה' : 'הצגה'; };
+  var dev = url(nacl.randomBytes(12));
+  function api(base, m, path, body, tok, who) {
+    var h = 'MediaBrowser Client="Hila TV", Device="' + (who || 'Phone') + '", DeviceId="' + (who ? 'tv-' : 'ph-') + dev + '", Version="1"' + (tok ? ', Token="' + tok + '"' : '');
+    var c = window.AbortController ? new AbortController() : null, t = setTimeout(function () { if (c) c.abort(); }, 15000);
+    var H = { Authorization: h, 'X-Emby-Authorization': h }; if (body) H['Content-Type'] = 'application/json';
+    return fetch(base + path, { method: m, headers: H, body: body ? JSON.stringify(body) : undefined, signal: c ? c.signal : undefined }).then(function (r) {
+      clearTimeout(t); if (!r.ok) throw { status: r.status }; return r.text().then(function (x) { try { return JSON.parse(x); } catch (e) { return x; } });
+    }, function () { clearTimeout(t); throw { status: 0 }; });
+  }
+  function server(raw) {
+    var u = raw.replace(/\s+/g, '').replace(/\/+$/, '').replace(/\/web(\/.*)?$/i, '');
+    if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+    if (/^http:/i.test(u) && location.protocol === 'https:') { msg('הכתובת מתחילה ב-http. מהטלפון אפשר להתחבר רק לשרת עם https.', true); return null; }
+    return u;
+  }
+  function pack(o) { var n = nacl.randomBytes(24), c = nacl.secretbox(new TextEncoder().encode(JSON.stringify(o)), n, key), a = new Uint8Array(24 + c.length); a.set(n); a.set(c, 24); return b64(a); }
+  function unpack(s) { try { var a = un(s), m = nacl.secretbox.open(a.subarray(24), a.subarray(0, 24), key); return m ? JSON.parse(new TextDecoder().decode(m)) : null; } catch (e) { return null; } }
+  function finish(t, p) { $('form').className = 'hide'; $('done').className = ''; $('dt').textContent = t; $('dp').textContent = p; }
+  $('f').onsubmit = function (e) {
+    e.preventDefault(); if (busy) return; var base = server($('s').value); if (!base) return;
+    var user = $('u').value.trim(), tok = '', name = '', q = null, step = 'server';
+    busy = true; $('go').disabled = true; msg('מתחבר לשרת…');
+    api(base, 'GET', '/System/Info/Public').then(function (i) {
+      if (!i || !i.Id) throw { status: 0 }; name = i.ServerName || ''; step = 'login'; msg('נכנס…');
+      return api(base, 'POST', '/Users/AuthenticateByName', { Username: user, Pw: $('p').value });
+    }).then(function (r) { tok = r.AccessToken; step = 'qc'; return api(base, 'POST', '/QuickConnect/Initiate', null, null, 'Hila TV'); })
+    .then(function (r) { q = r; return api(base, 'POST', '/QuickConnect/Authorize?code=' + encodeURIComponent(q.Code), null, tok); })
+    .then(function () {
+      step = 'tv'; msg('מעביר לטלוויזיה…');
+      return fetch(RELAY + topic, { method: 'POST', body: pack({ s: base, n: name, k: q.Secret }) }).then(function (r) { if (!r.ok) throw { status: r.status }; });
+    }).then(function () {
+      try { localStorage.setItem('hilatv.c', JSON.stringify({ s: $('s').value.trim(), u: user })); } catch (x) {}
+      $('p').value = ''; api(base, 'POST', '/Sessions/Logout', null, tok).catch(function () {});      // the phone itself does not stay signed in
+      var n = 0; (function wait() {
+        if (++n > 12) { finish('נשלח לטלוויזיה', 'אם היא לא התחברה, פותחים בה שוב את VOD וסורקים את הקוד החדש.'); return; }
+        fetch(RELAY + topic + '/json?poll=1&since=all').then(function (r) { return r.text(); }).catch(function () { return ''; }).then(function (t) {
+          var ok = t.split('\n').some(function (l) { try { var o = unpack(JSON.parse(l).message); return !!(o && o.ok); } catch (x) { return false; } });
+          if (ok) finish('הטלוויזיה מחוברת', 'אפשר לסגור את הדף ולחזור לטלוויזיה.'); else setTimeout(wait, 3000);
+        });
+      })();
+    }).catch(function (x) {
+      busy = false; $('go').disabled = false; var st = x && x.status;
+      msg(step === 'server' ? 'השרת לא עונה. בדקו את הכתובת, למשל jellyfin.example.com.' : step === 'login' ? (st === 401 ? 'שם המשתמש או הסיסמה לא נכונים.' : 'הכניסה לא הצליחה. נסו שוב בעוד רגע.') : step === 'qc' ? 'בשרת הזה כבויה האפשרות Quick Connect. מנהל השרת צריך להפעיל אותה בלוח הבקרה.' : 'ההעברה לטלוויזיה לא הצליחה. נסו שוב.', true);
+    });
+  };
+})();
+</script></body></html>
