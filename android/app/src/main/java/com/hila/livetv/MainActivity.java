@@ -217,6 +217,7 @@ public class MainActivity extends Activity {
                     android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
                     android.content.ClipData d = cm.getPrimaryClip();
                     CharSequence t = d != null && d.getItemCount() > 0 ? d.getItemAt(0).getText() : null;
+                    android.util.Log.i("HILATV", "clip focus=" + hasWindowFocus() + " clip=" + (d != null) + " ours=" + (t != null && t.toString().startsWith("HILATV1:")) + " length=" + (t == null ? 0 : t.length()));
                     if (t != null && t.toString().startsWith("HILATV1:")) { out[0] = t.toString(); cm.setPrimaryClip(android.content.ClipData.newPlainText("", "")); }
                 } catch (Exception ignored) {}
                 l.countDown();
