@@ -46,6 +46,7 @@ run "Android TV: films — pictures on the bar, skip intro, subtitles to taste" 
 run "Samsung: 300 quick random presses — no error, no hang, always a way home" "MONKEY PASS" python3 monkey_test.py tizen 11 300
 run "Android TV: 300 quick random presses" "MONKEY PASS" python3 monkey_test.py android 12 300
 run "LG: 300 quick random presses" "MONKEY PASS" python3 monkey_test.py webos 13 300
+run "Old Android package: install the new one by OK, favourites move, old one removed" "APKNOTE PASS" python3 apk_note_test.py
 run "Samsung: moving inside a film — quick, picture not covered, nothing lost; brackets in titles" "SEEK PASS" python3 seek_test.py tizen
 run "Android TV: moving inside a film — quick, picture not covered, nothing lost; brackets in titles" "SEEK PASS" python3 seek_test.py android
 run "LG: moving inside a film — quick, picture not covered, nothing lost; brackets in titles" "SEEK PASS" python3 seek_test.py lg

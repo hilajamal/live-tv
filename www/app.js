@@ -4675,31 +4675,65 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
   window.tvUpdateReady = function () { return updateReady; };
   window.tvApplyUpdate = function () { if (mode === 'browse') applyUpdate(); };
   window.tvResume = function () { if (handedOff && window.tvBgReturn) window.tvBgReturn(); else if (current && !document.hidden) { if (!awayAt) awayAt = lastSeen; freshAfterAway(); } resumedAt = Date.now(); cameBack = true; if (updateReady) applyUpdate(); else { lastCheck = 0; checkUpdate(); } };
-  // ---- Android: a newer native app (the TV's own player etc.) — offered once, installed with Android's own confirm ----
-  var apkAsk = null;
+  // ---- Android: a newer package (the TV's own player etc.). Asked for by Hila, Dec 2026: her father's and brother's TVs by OK alone.
+  // The new package has a name of its own (com.hila.tv), so it goes on beside the old one whatever key that was signed with;
+  // on its first run it takes over the favourites and offers to remove the old app. Samsung and LG never need any of this. ----
+  var apkAsk = null, apkQuiet = 0, APK_URL = 'https://hilajamal.github.io/live-tv/tv.apk';
+  var AND = window.AndroidApp || null, oldShell = !AND && location.protocol === 'file:' && /Android.*; wv\)/.test(navigator.userAgent);   // the first packages had no bridge at all
+  var MOVE = ['tv.favs', 'tv.recent', 'tv.remind', 'tv.subs', 'tv.vodpos', 'tv.settings'];                                             // (the VOD sign-in is not among them)
+  function apkCan() { return !!(AND && AND.installApk); }
   function apkCheck() {
-    try { if (!window.AndroidApp || mode !== 'browse' || document.querySelector('#update-core.uc-show')) return; } catch (e) { return; }
-    var mine = AndroidApp.nativeVer ? AndroidApp.nativeVer() : 1, later = load('tv.apk.later', 0);
-    if (Date.now() - later < 864e5) return;
+    if ((!AND && !oldShell) || mode !== 'browse' || apkAsk || editing || Date.now() < apkQuiet || $('upcover').className !== 'uc-hidden') return;
+    if (Date.now() - load('tv.apk.later', 0) < 864e5) return;
+    if (AND && AND.hasOld && AND.hasOld()) { apkShow('old'); return; }
+    var mine = AND && AND.nativeVer ? AND.nativeVer() : 1;
     var x = new XMLHttpRequest(); x.open('GET', 'https://hilajamal.github.io/live-tv/apk.json?t=' + Date.now(), true); x.timeout = 8000;
     x.onload = function () {
-      try { var v = JSON.parse(x.responseText).v; if (v > mine && mode === 'browse') apkShow(); } catch (e) {}
+      try { var v = JSON.parse(x.responseText).v; if (v > mine) { if (mode === 'browse' && !apkAsk && $('upcover').className === 'uc-hidden') apkShow('new'); } else apkQuiet = Date.now() + 6 * 36e5; } catch (e) {}
     };
     x.send();
   }
-  // the package on this Android device is an old one: how to put the new one on (Hila, Dec 2026: tell Omri, her brother and her father inside the app)
-  function apkShow() {
-    apkAsk = true; $('apkup').classList.remove('hidden');
-    if (!AndroidApp.installApk) $('au-go').textContent = 'OK — הבנתי';
-    if (isTouch) { $('au-1').textContent = 'הגדרות הטלפון ← אפליקציות ← Hila TV ← הסרה'; $('au-2').firstChild.nodeValue = 'פותחים בדפדפן:'; }
+  function apkShow(what) {
+    var T = what === 'old' ? { t: 'Hila TV החדשה מותקנת', s: 'האפליקציה הישנה עוד נמצאת במכשיר. להסיר אותה?', l: [], n: 'אחרי OK המכשיר ישאל אם להסיר. מאשרים, וזהו.', b: 'OK — להסיר את הישנה' }
+      : apkCan() ? { t: 'Hila TV חדשה מחכה לכם', s: 'סרטים שנפתחים מהר, הרצה מהירה ו-4K. מתקינים פעם אחת, בלי להסיר כלום.',
+        l: ['לוחצים OK, וההורדה מתחילה', 'אם המכשיר מבקש לאפשר התקנה מ-Hila TV, מאשרים וחוזרים', 'לוחצים "התקנה" ואז "פתיחה"'], n: 'המועדפים עוברים לבד. ל-VOD מתחברים שוב.', b: 'OK — להתקין עכשיו' }
+      : { t: 'Hila TV חדשה מחכה לכם', s: 'סרטים שנפתחים מהר, הרצה מהירה ו-4K. מתקינים פעם אחת, בלי להסיר כלום.',
+        l: [(isTouch ? 'פותחים בדפדפן:' : 'פותחים את האפליקציה Downloader ומקלידים:') + '<u dir="ltr">hilajamal.github.io/live-tv/tv.apk</u>', 'לוחצים "התקנה" ואז "פתיחה"'], n: 'אחרי ההתקנה מסמנים שוב את המועדפים ומתחברים ל-VOD.', b: 'OK — הבנתי' };
+    apkAsk = what; $('au-t').textContent = T.t; $('au-s').textContent = T.s; $('au-n').textContent = T.n; $('au-go').textContent = T.b;
+    $('au-l').innerHTML = T.l.map(function (x) { return '<li>' + x + '</li>'; }).join(''); $('au-l').style.display = T.l.length ? '' : 'none';
+    $('apkup').classList.remove('hidden');
   }
   $('au-go').addEventListener('click', function (e) { e.stopPropagation(); if (apkAsk) apkClose(true); });
   $('au-later').addEventListener('click', function (e) { e.stopPropagation(); if (apkAsk) apkClose(false); });
   function apkClose(go) {
-    apkAsk = null; $('apkup').classList.add('hidden'); save('tv.apk.later', Date.now());
-    if (go && AndroidApp.installApk) { toast('מוריד את העדכון…'); try { AndroidApp.installApk('https://hilajamal.github.io/live-tv/tv.apk'); } catch (e) {} }
+    var what = apkAsk; apkAsk = null; $('apkup').classList.add('hidden');
+    var acts = go && (what === 'old' || apkCan());
+    save('tv.apk.later', Date.now() - (acts ? 864e5 - 6e5 : 0));                 // tried and still here in ten minutes: ask again; put off: tomorrow
+    if (!acts) return;
+    if (what === 'old') { try { AND.removeOld(); } catch (e) {} return; }
+    apkPack(); toast('מוריד… עוד רגע המכשיר ישאל אם להתקין');
+    try { AND.installApk(APK_URL); } catch (e) {}
   }
-  setTimeout(apkCheck, 20000); setInterval(apkCheck, 6 * 3600000);
+  function apkPack() {                                                             // favourites and settings, left on the clipboard for the new app
+    try {
+      var o = {}; MOVE.forEach(function (k) { var v = localStorage.getItem(k); if (v) o[k] = v; });
+      var t = document.createElement('textarea'); t.value = 'HILATV1:' + JSON.stringify(o); t.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0';
+      document.body.appendChild(t); t.focus(); t.select(); document.execCommand('copy'); document.body.removeChild(t); window.focus();
+    } catch (e) {}
+  }
+  function apkUnpack(n) {                                                          // the new app's first minute: take them over, once
+    try {
+      if (!AND || !AND.takeClip || localStorage.getItem('tv.moved')) return;
+      var s = AND.takeClip();
+      if (s) {
+        var o = JSON.parse(s.slice(8)); MOVE.forEach(function (k) { if (typeof o[k] === 'string') localStorage.setItem(k, o[k]); });
+        localStorage.setItem('tv.moved', '1'); location.reload(); return;
+      }
+      if (n) setTimeout(function () { apkUnpack(n - 1); }, 3000); else localStorage.setItem('tv.moved', '1');
+    } catch (e) {}
+  }
+  setTimeout(function () { apkUnpack(8); }, 1500);
+  setTimeout(apkCheck, 12000); setInterval(apkCheck, 60000);   // (only on the channels screen, once a day at most)
   var lastSeen = Date.now(); setInterval(function () { lastSeen = Date.now(); }, 2000);   // a frozen page (Android TV in the background) stops this clock
   setTimeout(checkUpdate, 300);          // right away: an update found in the first seconds is switched to at once (see resumedAt)
   setInterval(function () { if (!document.hidden) { lastCheck = 0; checkUpdate(); } }, 5000);   // tiny file (≈60 bytes): a few ms of network every 5 s, nothing on screen

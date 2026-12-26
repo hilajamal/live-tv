@@ -4,7 +4,9 @@ android {
     namespace 'com.hila.livetv'
     compileSdk 34
     defaultConfig {
-        applicationId "com.hila.livetv"
+        // com.hila.tv: installs beside any older com.hila.livetv, whatever key that one was signed with, and then offers to remove it.
+        // HILA_ID=com.hila.livetv builds the same app for TVs that already have the old name with the fixed key
+        applicationId System.getenv('HILA_ID') ?: 'com.hila.tv'
         minSdk 21
         targetSdk 34
         // every build gets a higher number, so Android installs it over the previous one

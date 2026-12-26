@@ -27,6 +27,12 @@ jobs:
         run: gradle assembleRelease --no-daemon
       - name: Rename APK
         run: cp android/app/build/outputs/apk/release/*.apk LiveTV.apk
+      - name: The same app under the earlier package name (TVs that got it with the fixed key update in place)
+        run: |
+          cp LiveTV.apk /tmp/new.apk
+          (cd android && HILA_ID=com.hila.livetv gradle assembleRelease --no-daemon -q)
+          cp android/app/build/outputs/apk/release/*.apk LiveTV-old-name.apk
+          cp /tmp/new.apk android/app/build/outputs/apk/release/app-release.apk
       - name: Package Samsung Tizen app (.wgt)
         run: |
           rm -rf wgt && mkdir wgt && cp -r www/. wgt/ && cp tizen/config.xml tizen/icon.png wgt/
@@ -64,6 +70,7 @@ jobs:
           body_path: release_notes.md
           files: |
             LiveTV.apk
+            LiveTV-old-name.apk
             LiveTV.wgt
             LiveTV.ipk
       - uses: actions/upload-artifact@v4

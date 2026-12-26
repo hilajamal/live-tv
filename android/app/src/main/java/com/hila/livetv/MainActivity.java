@@ -36,6 +36,7 @@ import androidx.media3.common.MimeTypes;
 /** Thin WebView shell around the shared www/ UI (assets/www). */
 public class MainActivity extends Activity {
     static MainActivity instance;
+    static final String OLD = "com.hila.livetv";
     private BgWebView web;
 
     /** With the screen off / app in the background the WebView normally tells the page it is hidden, and the
@@ -201,8 +202,28 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void nStop() { runOnUiThread(MainActivity.this::nStopNow); }
         @JavascriptInterface public void nPause(final boolean p) { runOnUiThread(() -> { if (nplayer != null) nplayer.setPlayWhenReady(!p); }); }
-        /** bumped by hand whenever this native part changes (android/NATIVE_VERSION): the page offers the update */
-        @JavascriptInterface public int nativeVer() { return 4; }
+        /** bumped by hand whenever this native part changes; the page offers the update to TVs below android/NATIVE_VERSION */
+        @JavascriptInterface public int nativeVer() { return 5; }
+        @JavascriptInterface public String pkg() { return getPackageName(); }
+        /** the earlier Hila TV (other package name) still on this device: offer to remove it, Android asks to confirm */
+        @JavascriptInterface public boolean hasOld() { if (OLD.equals(getPackageName())) return false; try { getPackageManager().getPackageInfo(OLD, 0); return true; } catch (Exception e) { return false; } }
+        @JavascriptInterface public void removeOld() { runOnUiThread(() -> { try { startActivity(new Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:" + OLD))); } catch (Exception e) { log("remove old error " + e); } }); }
+        /** favourites left by the earlier app on the clipboard: read once and wiped; anything else there is not touched */
+        @JavascriptInterface public String takeClip() {
+            final String[] out = { "" };
+            final java.util.concurrent.CountDownLatch l = new java.util.concurrent.CountDownLatch(1);
+            runOnUiThread(() -> {
+                try {
+                    android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    android.content.ClipData d = cm.getPrimaryClip();
+                    CharSequence t = d != null && d.getItemCount() > 0 ? d.getItemAt(0).getText() : null;
+                    if (t != null && t.toString().startsWith("HILATV1:")) { out[0] = t.toString(); cm.setPrimaryClip(android.content.ClipData.newPlainText("", "")); }
+                } catch (Exception ignored) {}
+                l.countDown();
+            });
+            try { l.await(500, java.util.concurrent.TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) {}
+            return out[0];
+        }
         @JavascriptInterface public int apkVersion() { try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode; } catch (Exception e) { return 0; } }
         /** a newer app: downloaded and handed to Android's installer (asks the viewer to confirm) */
         @JavascriptInterface public void installApk(final String url) { new Thread(() -> Updater.install(MainActivity.this, url)).start(); }
