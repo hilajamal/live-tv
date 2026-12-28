@@ -35,7 +35,10 @@ async def main():
             on = lambda: ev("document.getElementById('fp').classList.contains('on')")
             async def show():
                 if not await on(): await pg.touchscreen.tap(vw / 2, vh * .27); await w(350)
-            async def act(sel): await show(); return await tap(sel)
+            async def act(sel):                                     # the controls go away after 4 seconds: a finger that comes just then taps again
+                await show()
+                if await tap(sel): return True
+                await w(700); await show(); return await tap(sel)
             low = lambda: ev("document.getElementById('fp-name').innerText.replace(/\\n/g,' ')")
             async def behind():                                     # minutes behind the broadcast, by the picture's own place in the stream
                 await show(); await w(300); t = await low(); m = re.search(r'לפני (\d+):(\d+) שע', t)
@@ -101,9 +104,11 @@ async def main():
             await mshow(); res['small picture: a touch opens the controls, it stays small'] = await on() and not await ev("document.body.classList.contains('player')"); await pg.screenshot(path='/tmp/pl_%s_mini.png' % name.replace(' ', '_'))
             fits = "(()=>{const s=document.getElementById('stage').getBoundingClientRect(),b=[...document.querySelectorAll('#fp button,#fp-track')].filter(e=>e.offsetParent&&getComputedStyle(e).visibility!=='hidden').map(e=>[e.dataset.p||e.id,e.getBoundingClientRect()]);const bad=b.filter(([n,r])=>r.left<s.left-1||r.right>s.right+1||r.top<s.top-1||r.bottom>s.bottom+1).map(x=>x[0]);b.forEach(([m,x],i)=>b.forEach(([n,y],k)=>{if(k>i&&x.left<y.right-1&&y.left<x.right-1&&x.top<y.bottom-1&&y.top<x.bottom-1)bad.push(m+'/'+n)}));return [b.length,bad]})()"
             z = await ev(fits); res['all inside the picture, none on another %s' % z] = z[0] >= 7 and not z[1]
-            async def mtap(sel):
+            async def mtap(sel, again=True):
                 await mshow(); q = await ev("s=>{const r=document.querySelector(s).getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,t=document.elementFromPoint(x,y);return [x,y,!!t&&document.querySelector(s).contains(t)]}", sel)
-                if not q[2]: return False
+                if not q[2]:
+                    if not again: return False
+                    await w(700); return await mtap(sel, False)
                 await pg.touchscreen.tap(q[0], q[1]); await w(350); return True
             res['small: pause'] = await mtap('#fp-pp') and not await plays(); await mtap('#fp-pp'); await w(1000)
             res['small: start over'] = await mtap('#fp-start'); await w(6500); await mshow(); t = await ev("document.getElementById('fp-name').textContent"); z = await ev(fits); res['small: from the start (%s) %s' % (t, z)] = bool(re.search('לפני 4\\d דק', t)) and await plays() and not z[1] and not await ev("document.body.classList.contains('player')"); await pg.screenshot(path='/tmp/pl_%s_mini2.png' % name.replace(' ', '_'))
