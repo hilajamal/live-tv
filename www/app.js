@@ -1742,12 +1742,17 @@
       if (want < w - 5 && Date.now() - openedAt < 6000) return;                    // it knows only the last minutes so far: a moment more
       ts.seeked = true;
       video.currentTime = Math.max(w + 1, want);
-      // the jump is checked: a player that wasn't ready for it stays at the broadcast, and it is made again
-      if (tries++ < 4) setTimeout(function () {
-        if (ts !== mineT || scrub != null || moves !== tsMoves || pausedAt) return;
-        var off = behindLive() - (Date.now() - mineT.target) / 1000; if (Math.abs(off) < 45) return;
-        dlog('back in time: ' + Math.round(off) + 's off, again'); ts.seeked = false; seekTo();
-      }, 2500);
+      // the jump is checked, five times over ten seconds: a player that wasn't ready for it goes back to the broadcast, and then it is made again
+      var look = function (k) {
+        setTimeout(function () {
+          if (ts !== mineT || scrub != null || moves !== tsMoves || pausedAt) return;
+          var off = behindLive() - (Date.now() - mineT.target) / 1000;
+          if (Math.abs(off) < 45) { if (k < 5) look(k + 1); return; }
+          dlog('back in time: ' + Math.round(off) + 's off, again; keeps ' + Math.round((liveEdge() - windowStart()) / 60) + ' min');
+          if (tries++ < 6) { ts.seeked = false; seekTo(); }
+        }, 2000);
+      };
+      look(1);
     }
     if (hlsOK) {
       // the window starts (dvr − wanted delay) before the target, so start loading right there (no load-then-seek)
@@ -2844,8 +2849,8 @@
   function showCtrl() { stage.classList.add('ctrl'); clearTimeout(ctrlT); ctrlT = setTimeout(function () { stage.classList.remove('ctrl'); }, 4000); }
 
   // ---------- a film on a phone or tablet: a bar to drag, pause in the middle, 10 seconds either way ----------
-  var fpT = null, fpDrag = false, fpPP = '', fpSp = null;
-  function fpHere() { return isTouch && mode === 'player' && !!(current && !current.radio); }
+  var fpT = null, fpDrag = false, fpPP = '', fpSp = null, fpHome = $('fp').parentNode, fpNext = $('fp').nextSibling;
+  function fpHere() { return isTouch && !!(current && !current.radio) && (mode === 'player' || (mode === 'browse' && !editing)); }
   function fpLive() { return !!(current && !current.vod); }
   function fpPos() { return !ts && pausedAt && video.paused ? pausedWall : wallNow(); }                  // a channel: the clock time on the screen
   function fpLivePaint() {
@@ -2865,8 +2870,9 @@
   function fpPaint() {
     var here = fpHere(), el = $('fp');
     document.body.classList.toggle('filmjf', here && !!current.jfId);
-    if (document.body.classList.contains('filmt') !== here) { document.body.classList.toggle('filmt', here); el.classList.toggle('hidden', !here); if (here) fpShow(); else fpHide(); }
+    if (document.body.classList.contains('filmt') !== here) { document.body.classList.toggle('filmt', here); el.classList.toggle('hidden', !here); if (here && mode === 'player') fpShow(); else fpHide(); }
     document.body.classList.toggle('livet', here && fpLive());
+    var mini = here && mode === 'browse'; if (document.body.classList.contains('fpmini') !== mini) { document.body.classList.toggle('fpmini', mini); if (mini) { stage.appendChild(el); fpHide(); } else { stage.parentNode.contains(el) && fpHome.insertBefore(el, fpNext); if (here) fpShow(); } }      // the small picture above the channels: the same controls, inside it
     if (!here || !el.classList.contains('on')) return;
     var d = video.duration, ok = d > 0 && d < 1e6, t = scrub != null ? scrub : mirT(), pc = (ok ? Math.max(0, Math.min(100, t / d * 100)) : 0) + '%', pp = mirPaused() ? 'M7 4l13 8-13 8z' : 'M6 4h4v16H6zM14 4h4v16h-4z';
     if (pp !== fpPP) { fpPP = pp; $('fp-pp').innerHTML = '<svg viewBox="0 0 24 24"><path d="' + pp + '"/></svg>'; }
@@ -2892,11 +2898,13 @@
   if (isTouch) {
     setInterval(fpPaint, 250); video.addEventListener('pause', fpPaint); video.addEventListener('playing', fpPaint);
     $('fp').addEventListener('click', function (e) {
+      if (e.target.closest && e.target.closest('#fp-track')) { e.stopPropagation(); return; }
       var b = e.target.closest && e.target.closest('[data-p]'), a = b && b.getAttribute('data-p'); if (!a) return;
       e.stopPropagation(); fpArm();
       if (a === 'close') { scrub = null; clearTimeout(scrubT); fpHide(); if (fpLive()) exitPlayer(); else exitVodPlayer(); fpPaint(); }
       else if (a === 'prev' || a === 'next') { scrub = null; clearTimeout(scrubT); zap(a === 'next' ? 1 : -1); fpPaint(); }
-      else if (a === 'list') { fpHide(); plShow(); }
+      else if (a === 'full') { enterPlayer(current, currentList || all); fpPaint(); }
+      else if (a === 'list') { fpHide(); if (mode === 'browse') { enterPlayer(current, currentList || all); fpPaint(); fpHide(); } plShow(); }
       else if (a === 'fav') { toggleFav(current); fpPaint(); }
       else if (a === 'live') { scrub = null; goLive(); fpPaint(); }
       else if (a === 'chase') { chaseNext(); fpPaint(); }

@@ -1257,3 +1257,20 @@ body.livet #fp-start.na{display:none}
 #pl-x{display:none}
 html.touch #pl-x{display:block;position:absolute;left:14px;top:calc(12px + env(safe-area-inset-top));height:44px;min-width:44px;border-radius:22px;border:0;background:rgba(255,255,255,.16);color:#fff;font-size:20px;z-index:2}
 @media (max-height:520px){.fp-head{display:flex;align-items:flex-end}.fp-head #fp-name{flex:1;min-width:0}body.livet .fp-chan{margin-top:0;flex-wrap:nowrap}.fp-chan button{white-space:nowrap}}
+
+/* the same, inside the small picture above the channels */
+.fp-full{display:none!important}
+body.fpmini .fp-full{display:flex!important}
+body.fpmini #fp{position:absolute;padding:8px 8px 2px;z-index:7}
+body.fpmini #fp button{height:38px;min-width:38px;padding:0 8px;font-size:14px}
+body.fpmini #fp svg{width:20px;height:20px}
+body.fpmini .fp-top button{margin-left:6px}body.fpmini .fp-top .fp-w{margin:0 6px 0 0}
+body.fpmini #fp [data-p=close],body.fpmini #fp-name,body.fpmini #fp [data-p=prev],body.fpmini #fp [data-p=next],body.fpmini #fp #fp-chase{display:none}
+body.fpmini .fp-mid{top:44%}
+body.fpmini #fp .fp-mid button{width:42px;height:42px;padding:0;margin:0 12px}body.fpmini #fp .fp-mid svg{width:28px;height:28px}
+body.fpmini #fp #fp-pp{width:52px;height:52px}body.fpmini #fp #fp-pp svg{width:30px;height:30px}
+body.fpmini .fp-head{display:block}body.fpmini.livet .fp-chan{margin:0;flex-wrap:nowrap}body.fpmini .fp-chan button{margin:0 0 0 6px}
+body.fpmini #fp-track{height:30px}body.fpmini .fp-line{top:12px}body.fpmini #fp-knob{top:5px}body.fpmini #fp.drag .fp-line{top:10px}body.fpmini #fp.drag #fp-knob{top:1px}body.fpmini #fp-tip{bottom:34px;font-size:16px}
+body.fpmini .fp-times{font-size:12px;margin-top:-6px}
+body.fpmini.fp-on #tsbar{display:none}
+@media (max-width:350px){body.fpmini .fp-times{display:none}body.fpmini #fp .fp-mid button{width:38px;height:38px}body.fpmini #fp #fp-pp{width:44px;height:44px}}

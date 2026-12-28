@@ -22,7 +22,7 @@ async def run(p, name, vp, landscape=False):
     await cards.nth(1).tap(); await pg.wait_for_timeout(2500)
     await pg.screenshot(path=f'm_{name}_2.png')
     await pg.locator('#stage').tap(); await pg.wait_for_timeout(300)
-    await pg.locator('#tctrl [data-t=full]').tap(); await pg.wait_for_timeout(2000)
+    await pg.evaluate("document.getElementById('fp').classList.contains('on')||document.getElementById('stage').click()"); await pg.wait_for_timeout(300); await pg.locator('#fp [data-p=full]').tap(); await pg.wait_for_timeout(2000)
     await pg.screenshot(path=f'm_{name}_3.png')
     # swipe up on stage = next channel number
     n0=int(await pg.evaluate("document.getElementById('osd-num').textContent"))

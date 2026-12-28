@@ -12,7 +12,7 @@ m3u = '#EXTM3U\n#EXTINF:-1 tvg-id="Kan11.il@SD" group-title="General",Kan 11\nht
 IOS = """(()=>{const P=HTMLMediaElement.prototype,d=Object.getOwnPropertyDescriptor(P,'src'),k=Object.getOwnPropertyDescriptor(P,'seekable');const off=v=>{if(v.__h){const h=v.__h;v.__h=null;h.destroy()}};
  Object.defineProperty(P,'src',{configurable:true,get(){return d.get.call(this)},set(u){if(!/m3u8/.test(u)||/^blob:/.test(u)){if(!/^blob:/.test(u))off(this);d.set.call(this,u);return}off(this);const h=this.__h=new Hls({liveSyncDurationCount:3,enableWorker:false});this.__t=0;h.on('hlsLevelLoaded',()=>{this.__t=this.__t||Date.now()});h.loadSource(u);h.attachMedia(this)}});
  Object.defineProperty(P,'seekable',{configurable:true,get(){if(!this.__h)return k.get.call(this);let l=null;try{l=this.__h.levels[Math.max(0,this.__h.currentLevel)].details}catch(e){}if(!l||!this.__t||Date.now()-this.__t<1500)return{length:0};return{length:1,start:()=>l.fragments[0].start,end:()=>l.edge-4}}});
- const ct=Object.getOwnPropertyDescriptor(P,'currentTime');Object.defineProperty(P,'currentTime',{configurable:true,get(){return ct.get.call(this)},set(t){if(this.__h&&this.__h.__deaf!==true&&window.__deaf){this.__h.__deaf=true;return}ct.set.call(this,t)}});
+ const ct=Object.getOwnPropertyDescriptor(P,'currentTime');Object.defineProperty(P,'currentTime',{configurable:true,get(){return ct.get.call(this)},set(t){if(this.__h&&(this.__h.__deaf||0)<2&&window.__deaf){this.__h.__deaf=(this.__h.__deaf||0)+1;return}ct.set.call(this,t)}});
  const ra=P.removeAttribute;P.removeAttribute=function(n){if(n==='src')off(this);return ra.call(this,n)}})();"""
 async def main():
     global NOW
@@ -92,6 +92,25 @@ async def main():
             res['pause there'] = await act('#fp-pp') and not await plays(); await tap('#fp-pp'); await w(900); res['and on'] = await plays()
             res['favourite'] = await act('#fp-fav') and await ev("document.getElementById('fp-fav').classList.contains('f')")
             res['out'] = await act('#fp [data-p=close]') and not await ev("document.body.classList.contains('player')||document.body.classList.contains('livet')||document.getElementById('fp').classList.contains('on')")
+            # the small picture above the channels
+            await w(600); await ev("[...document.querySelectorAll('#rows .card')].find(e=>/כאן 11/.test(e.textContent)).click()"); await w(1200)
+            if await ev("document.body.classList.contains('player')"): await act('#fp [data-p=close]')
+            await w(2500); r = await ev("(()=>{const r=document.getElementById('stage').getBoundingClientRect();return [r.left,r.top,r.right,r.bottom]})()"); mid = ((r[0] + r[2]) / 2, r[1] + (r[3] - r[1]) * .2)
+            async def mshow():
+                if not await on(): await pg.touchscreen.tap(*mid); await w(400)
+            await mshow(); res['small picture: a touch opens the controls, it stays small'] = await on() and not await ev("document.body.classList.contains('player')"); await pg.screenshot(path='/tmp/pl_%s_mini.png' % name.replace(' ', '_'))
+            fits = "(()=>{const s=document.getElementById('stage').getBoundingClientRect(),b=[...document.querySelectorAll('#fp button,#fp-track')].filter(e=>e.offsetParent&&getComputedStyle(e).visibility!=='hidden').map(e=>[e.dataset.p||e.id,e.getBoundingClientRect()]);const bad=b.filter(([n,r])=>r.left<s.left-1||r.right>s.right+1||r.top<s.top-1||r.bottom>s.bottom+1).map(x=>x[0]);b.forEach(([m,x],i)=>b.forEach(([n,y],k)=>{if(k>i&&x.left<y.right-1&&y.left<x.right-1&&x.top<y.bottom-1&&y.top<x.bottom-1)bad.push(m+'/'+n)}));return [b.length,bad]})()"
+            z = await ev(fits); res['all inside the picture, none on another %s' % z] = z[0] >= 7 and not z[1]
+            async def mtap(sel):
+                await mshow(); q = await ev("s=>{const r=document.querySelector(s).getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,t=document.elementFromPoint(x,y);return [x,y,!!t&&document.querySelector(s).contains(t)]}", sel)
+                if not q[2]: return False
+                await pg.touchscreen.tap(q[0], q[1]); await w(350); return True
+            res['small: pause'] = await mtap('#fp-pp') and not await plays(); await mtap('#fp-pp'); await w(1000)
+            res['small: start over'] = await mtap('#fp-start'); await w(6500); await mshow(); t = await ev("document.getElementById('fp-name').textContent"); z = await ev(fits); res['small: from the start (%s) %s' % (t, z)] = bool(re.search('לפני 4\\d דק', t)) and await plays() and not z[1] and not await ev("document.body.classList.contains('player')"); await pg.screenshot(path='/tmp/pl_%s_mini2.png' % name.replace(' ', '_'))
+            res['small: back to live'] = await mtap('#fp-live'); await w(3500); res['small: live'] = not await ev("document.body.classList.contains('ts')") and await plays()
+            res['small: the programmes, on the whole screen'] = await mtap('#fp [data-p=list]') and await ev("document.body.classList.contains('player')&&document.getElementById('plist').classList.contains('show')"); await w(1000); await tap('#pl-x'); await w(300)
+            res['large again: the controls are back in place'] = await on() and await ev("document.getElementById('fp').parentNode.id!=='stage'&&!document.body.classList.contains('fpmini')") and await tap('#fp [data-p=close]'); await w(500)
+            res['small: full screen'] = await mtap('#fp [data-p=full]') and await ev("document.body.classList.contains('player')"); await w(300); await act('#fp [data-p=close]')
             res['errors %s' % errs[:2]] = not errs; print(name)
             for k, v in res.items(): print('  ' if v else 'XX', k); allok = allok and bool(v)
             if not all(res.values()): print(await ev("JSON.parse(localStorage.getItem('tv.dbg')||'[]').slice(-12)"))
