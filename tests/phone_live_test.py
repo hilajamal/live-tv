@@ -48,8 +48,9 @@ async def main():
             await pg.screenshot(path='/tmp/pl_%s.png' % name.replace(' ', '_'))
             res['pause'] = await act('#fp-pp') and not await plays(); await w(5000); res['stays paused, with the buttons'] = not await plays() and await on()
             res['and on again'] = await tap('#fp-pp'); await w(1500); res['plays after it'] = await plays()
+            await act('#fp-back'); await w(4500); n = await behind(); res['one touch back from live: %d seconds' % (n * 60)] = 18 <= n * 60 <= 40 and await plays(); await act('#fp-live'); await w(3500)
             for _ in range(6): await act('#fp-back')
-            await w(4500); n = await behind(); res['six times 10 seconds back: %.1f minutes' % n] = .8 <= n <= 1.6 and await plays()
+            await w(4500); n = await behind(); res['six times 10 seconds back: %.1f minutes' % n] = .9 <= n <= 1.8 and await plays()
             c0 = await ev("document.getElementById('video').currentTime"); await act('#fp-fwd'); await w(1500); res['10 seconds forward'] = 9 < await ev("document.getElementById('video').currentTime") - c0 < 16
             res['start over'] = await act('#fp-start'); await w(5000); n = await behind(); res['from the start of the programme: %d minutes' % n] = 38 <= n <= 42 and await plays()
             await show(); await pg.screenshot(path='/tmp/pl_%s_back.png' % name.replace(' ', '_'))

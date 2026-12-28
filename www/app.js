@@ -1716,7 +1716,7 @@
     try { var sr = video.seekable; if (sr.length) return sr.start(0); } catch (e) {}
     return 0;
   }
-  function behindLive() { if (!ts) return 0; var e = liveEdge(); return e ? Math.max(0, e - video.currentTime) : (Date.now() - ts.target) / 1000; }
+  function behindLive() { if (!ts) return 0; var e = ts.seeked ? liveEdge() : 0; return e ? Math.max(0, e - video.currentTime) : (Date.now() - ts.target) / 1000; }
   function wallNow() { return Date.now() - behindLive() * 1000; }          // the clock time of what is on screen
   function chProgAt(ch, t) {
     var list = ch && epg[epgOf[ch.key]]; if (!list) return null;
@@ -2870,7 +2870,8 @@
   function fpStep(sec) {                                         // several taps add up; one jump once they stop
     if (fpLive()) {
       if (!canCatchup(current)) return; if (nat.on) nativeOff(true);
-      scrub = fpBound((scrub != null ? scrub : fpPos()) + sec * 1000); fpPaint(); clearTimeout(scrubT); scrubT = setTimeout(function () { scrubGo(); fpPaint(); }, 600); return;
+      var from = scrub != null ? scrub : fpPos(); if (sec < 0 && !ts && scrub == null) from = Math.min(from, Date.now() - 15000);      // the picture itself is some 15 seconds behind the clock
+      scrub = fpBound(from + sec * 1000); fpPaint(); clearTimeout(scrubT); scrubT = setTimeout(function () { scrubGo(); fpPaint(); }, 600); return;
     }
     var d = video.duration || 0; if (!(d > 0)) return;
     scrub = Math.max(0, Math.min(d - 2, (scrub != null ? scrub : mirT()) + sec)); fpPaint(); clearTimeout(scrubT); scrubT = setTimeout(function () { scrubGo(); fpPaint(); }, 450);

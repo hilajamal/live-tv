@@ -43,6 +43,9 @@ async def main():
           return bad.length?bad.join(','):true})()""")
         await pg.screenshot(path='native.png')
         # OK on a channel only the TV player can show: it stays (the page's player has no picture for it)
+        for _ in range(40):                                        # once the TV's player really plays, the channel is remembered as its own
+            if await ev("Object.keys(JSON.parse(localStorage.getItem('tv.live.nat2')||'{}')).length>0"): break
+            await pg.wait_for_timeout(250)
         await pg.keyboard.press('Enter'); await pg.wait_for_timeout(1500)
         res['OK → still on the TV player'] = await ev("document.body.classList.contains('native')")
         await pg.keyboard.press('Escape'); await pg.wait_for_timeout(300); await pg.keyboard.press('Escape'); await pg.wait_for_timeout(800)
