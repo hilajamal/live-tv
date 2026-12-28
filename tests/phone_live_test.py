@@ -51,6 +51,7 @@ async def main():
             await w(3500); await show(); res['live: %s' % await low()] = await plays() and 'שידור חי' in await low() and 'תוכנית עכשיו' in await low()
             res['all the buttons in reach, none on another'] = await ev("(()=>{const b=[...document.querySelectorAll('#fp button,#fp-track')].filter(e=>e.offsetParent&&getComputedStyle(e).visibility!=='hidden').map(e=>e.getBoundingClientRect());return b.length>=8&&b.every(r=>r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&r.height>=40)&&!b.some((x,i)=>b.some((y,k)=>k>i&&x.left<y.right-1&&y.left<x.right-1&&x.top<y.bottom-1&&y.top<x.bottom-1))})()")
             await pg.screenshot(path='/tmp/pl_%s.png' % name.replace(' ', '_'))
+            await w(4500)                                          # the controls are gone by now: opened again, with 4 seconds ahead
             res['pause'] = await act('#fp-pp') and not await plays(); await w(5000); res['stays paused, with the buttons'] = not await plays() and await on()
             res['and on again'] = await tap('#fp-pp'); await w(1500); res['plays after it'] = await plays()
             await act('#fp-back'); await w(4500); n = await behind(); res['one touch back from live: %d seconds' % (n * 60)] = 18 <= n * 60 <= 40 and await plays(); await act('#fp-live'); await w(3500)
