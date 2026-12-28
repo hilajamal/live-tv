@@ -1207,7 +1207,7 @@ html:not(.pip-ok) .fp-pip,#fp-lang.na{display:none!important}
 #fp.drag #fp-tip{display:block}
 #fp.drag .fp-mid{visibility:hidden}
 .fp-times{display:flex;justify-content:space-between;direction:ltr;font-size:14px;margin:-4px 8px 0;color:rgba(255,255,255,.85);font-variant-numeric:tabular-nums}
-html.touch body.filmt #tctrl,html.touch body.filmt #osd,html.touch body.filmt #tsbar{display:none}
+html.touch body.filmt #tctrl,html.touch body.filmt:not(.livet) #osd,html.touch body.filmt:not(.livet) #tsbar,html.touch body.livet.fp-on #osd,html.touch body.livet.fp-on #tsbar{display:none}
 html.touch body.fp-on #subs{bottom:calc(122px + env(safe-area-inset-bottom))}
 #fp.drag #fp-name{visibility:hidden}
 
@@ -1239,3 +1239,21 @@ html.touch #jl-tv{display:block;position:fixed;top:calc(6px + env(safe-area-inse
 .tp-box button.tp-2{background:rgba(255,255,255,.12)}
 .tp-box small{display:block;font-size:13px;font-weight:400;opacity:.85;margin-top:3px}
 html.touch body.filmjf #fp .only-mir{display:flex!important}
+
+/* a channel on a phone or tablet: the same controls as a film, along the programme */
+.fp-chan{display:none}
+body.livet .fp-chan{display:flex;flex-wrap:wrap;margin:8px 0 0 -8px}
+.fp-chan button{margin:0 0 8px 8px}
+#fp .fp-chan button.na{display:none}
+#fp #fp-live{background:var(--accent)}
+#fp #fp-fav.f{color:#ffd166}
+#fp-avail{display:none;position:absolute;left:0;top:0;height:100%;background:rgba(255,255,255,.35)}
+body.livet #fp-avail{display:block}
+#fp-fill{position:relative}
+#fp .off{visibility:hidden}
+body.livet:not(.fp-cu) #fp-knob{display:none}
+body.livet #fp-start.na{display:none}
+#fp-name small{display:block;font-size:14px;font-weight:400;opacity:.85;overflow:hidden;text-overflow:ellipsis}
+#pl-x{display:none}
+html.touch #pl-x{display:block;position:absolute;left:14px;top:calc(12px + env(safe-area-inset-top));height:44px;min-width:44px;border-radius:22px;border:0;background:rgba(255,255,255,.16);color:#fff;font-size:20px;z-index:2}
+@media (max-height:520px){.fp-head{display:flex;align-items:flex-end}.fp-head #fp-name{flex:1;min-width:0}body.livet .fp-chan{margin-top:0;flex-wrap:nowrap}.fp-chan button{white-space:nowrap}}

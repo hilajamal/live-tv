@@ -50,7 +50,7 @@ async def main():
                     if await ev("(()=>{const v=document.getElementById('video');return v.readyState>=3&&v.currentTime>.5&&document.body.classList.contains('filmt')&&!document.body.classList.contains('jfl')})()"): break
             await ev("document.querySelectorAll('#rows .card')[0].click()"); await w(3000)
             if not await ev("document.body.classList.contains('player')"): await ev("document.querySelector('[data-t=full]').click()"); await w(1500)
-            await controls(); hit = await tap('#tctrl [data-t=cast]'); await w(1500); res['a channel: the button is there and answers'] = hit
+            await controls(); hit = await tap('#fp [data-p=cast]'); await w(1500); res['a channel: the button is there and answers'] = hit
             await pg.screenshot(path='/tmp/mir_%s_ch.png' % name.replace(' ', ''))
             if name == 'android':
                 C = lambda k: ev('__c.' + k); one = await C('loads[0]')

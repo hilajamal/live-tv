@@ -1750,7 +1750,9 @@
       hls.loadSource(url); hls.attachMedia(video);
     } else {
       video.src = url;
-      video.addEventListener('loadedmetadata', function once() { video.removeEventListener('loadedmetadata', once); seekTo(); });
+      var mine = ts, EV = ['loadedmetadata', 'loadeddata', 'canplay', 'playing', 'durationchange', 'timeupdate'];
+      var tryIt = function () { if (ts === mine) seekTo(); if (ts !== mine || mine.seeked) EV.forEach(function (n) { video.removeEventListener(n, tryIt); }); };
+      EV.forEach(function (n) { video.addEventListener(n, tryIt); });
     }
     var pr = video.play(); if (pr && pr.catch) pr.catch(function () {});
     setMuted(false);
@@ -1966,7 +1968,7 @@
         '<span class="pl-t">' + hhmm(p.s) + '</span><span class="pl-n">' + esc(p.t) + '</span><span class="pl-b">' + badge + '</span></div>';
     }
     box.innerHTML = html;
-    if (isTouch) { var fe = box.querySelector('.f'); if (fe && !plPaint.done) { fe.scrollIntoView({ block: 'center' }); plPaint.done = 1; } }
+    if (isTouch) { var fe = box.querySelector('.f'); if (fe && !plPaint.done) { var fr = fe.getBoundingClientRect(), br = box.getBoundingClientRect(); box.scrollTop += fr.top - br.top - (br.height - fr.height) / 2; plPaint.done = 1; } }
     var f = plItems[plFocus]; wantInfo(f);
     $('pl-desc').innerHTML = f ? '<b>' + esc(f.t) + ' · ' + rng(f) + '</b>' + esc(f.d || '') : '';
   }
@@ -2209,6 +2211,7 @@
   }
 
   // ---------- favorites ----------
+  function isFav(ch) { return !!ch && favs.indexOf(ch.key) >= 0; }
   function toggleFav(ch) {
     if (!ch || ch.vod || ch.jfCard) return;
     var i = favs.indexOf(ch.key);
@@ -2791,11 +2794,13 @@
     e.stopPropagation(); cuFocus = CU_ACTS.indexOf(b.getAttribute('data-a')); cuZone = 'btns'; cuDo(CU_ACTS[cuFocus]); if (cuOpen()) cuArm();
   });
   $('plist').addEventListener('click', function (e) {
+    if (e.target.id === 'pl-x') { e.stopPropagation(); plHide(); if (fpHere()) fpShow(); return; }
     e.stopPropagation();
     var it = e.target.closest && e.target.closest('.pl-it');
     if (!it) { plHide(); return; }
     var i = +it.getAttribute('data-i');
-    if (i === plFocus) plOK(); else { plFocus = i; plPaint(); }
+    var tap = isTouch && plItems[i] && (plState(plItems[i]) === 'now' || (plState(plItems[i]) === 'past' && canCatchup(plCh)));      // by finger: what can be watched starts at once
+    if (i === plFocus || tap) { plFocus = i; plOK(); } else { plFocus = i; plPaint(); }
   });
   stage.addEventListener('click', function (e) {
     var btn = e.target.closest && e.target.closest('[data-t]');
@@ -2826,24 +2831,47 @@
   function showCtrl() { stage.classList.add('ctrl'); clearTimeout(ctrlT); ctrlT = setTimeout(function () { stage.classList.remove('ctrl'); }, 4000); }
 
   // ---------- a film on a phone or tablet: a bar to drag, pause in the middle, 10 seconds either way ----------
-  var fpT = null, fpDrag = false, fpPP = '';
-  function fpHere() { return isTouch && mode === 'player' && !!(current && current.vod); }
-  function fpShow() { $('fp').classList.add('on'); document.body.classList.add('fp-on'); fpPaint(); fpArm(); }
+  var fpT = null, fpDrag = false, fpPP = '', fpSp = null;
+  function fpHere() { return isTouch && mode === 'player' && !!(current && !current.radio); }
+  function fpLive() { return !!(current && !current.vod); }
+  function fpPos() { return !ts && pausedAt && video.paused ? pausedWall : wallNow(); }                  // a channel: the clock time on the screen
+  function fpLivePaint() {
+    var now = Date.now(), cu = canCatchup(current), pos = fpPos(), at = scrub != null ? scrub : pos, sp = fpDrag && fpSp || cuSpan(at), len = Math.max(1, sp.e - sp.s), b = now - at;
+    var pct = function (t) { return Math.max(0, Math.min(100, (t - sp.s) / len * 100)) + '%'; }, p = chProgAt(current, at);
+    $('fp-avail').style.width = pct(now); $('fp-fill').style.width = pct(at); $('fp-knob').style.left = pct(at);
+    $('fp-now').textContent = clockOf(sp.s); $('fp-left').textContent = clockOf(sp.e);
+    $('fp-tip').textContent = clockOf(at) + (b > 20000 ? ' · לפני ' + fmtBehind(b / 1000) : ' · שידור חי');
+    var h = esc((current.num ? current.num + '  ' : '') + current.name) + '<small>' + (b > 20000 ? '⏪ לפני ' + fmtBehind(b / 1000) : '● שידור חי') + (p ? ' · ' + esc(p.t) : '') + '</small>', nm = $('fp-name'); if (nm._h !== h) { nm._h = h; nm.innerHTML = h; }
+    document.body.classList.toggle('fp-cu', cu);
+    $('fp-back').classList.toggle('off', !cu); $('fp-fwd').classList.toggle('off', !cu || b < 15000); $('fp-start').classList.toggle('na', !cu || !p);
+    $('fp-live').classList.toggle('na', !ts); $('fp-chase').classList.toggle('na', !cuAvail('chase')); $('fp-fav').classList.toggle('f', isFav(current)); $('fp-lang').classList.add('na');
+  }
+  function fpShow() { if (fpLive()) $('osd').classList.remove('show'); $('fp').classList.add('on'); document.body.classList.add('fp-on'); fpPaint(); fpArm(); }
   function fpHide() { clearTimeout(fpT); fpDrag = false; $('fp').classList.remove('on', 'drag'); document.body.classList.remove('fp-on'); }
   function fpArm() { clearTimeout(fpT); fpT = setTimeout(function () { if (fpDrag || mirPaused() || mir.g || scrub != null) fpArm(); else fpHide(); }, 4000); }
   function fpPaint() {
     var here = fpHere(), el = $('fp');
     document.body.classList.toggle('filmjf', here && !!current.jfId);
     if (document.body.classList.contains('filmt') !== here) { document.body.classList.toggle('filmt', here); el.classList.toggle('hidden', !here); if (here) fpShow(); else fpHide(); }
+    document.body.classList.toggle('livet', here && fpLive());
     if (!here || !el.classList.contains('on')) return;
     var d = video.duration, ok = d > 0 && d < 1e6, t = scrub != null ? scrub : mirT(), pc = (ok ? Math.max(0, Math.min(100, t / d * 100)) : 0) + '%', pp = mirPaused() ? 'M7 4l13 8-13 8z' : 'M6 4h4v16H6zM14 4h4v16h-4z';
+    if (pp !== fpPP) { fpPP = pp; $('fp-pp').innerHTML = '<svg viewBox="0 0 24 24"><path d="' + pp + '"/></svg>'; }
+    if (fpLive()) { fpLivePaint(); return; }
+    $('fp-back').classList.remove('off'); $('fp-fwd').classList.remove('off'); $('fp-start').classList.remove('na'); $('fp-name')._h = '';
     $('fp-fill').style.width = pc; $('fp-knob').style.left = pc;
     $('fp-now').textContent = fmtClock(t); $('fp-left').textContent = ok ? '-' + fmtClock(d - t) : ''; $('fp-tip').textContent = fmtClock(t);
     $('fp-name').textContent = current.name || ''; $('fp-lang').classList.toggle('na', !cuAvail('lang'));
-    if (pp !== fpPP) { fpPP = pp; $('fp-pp').innerHTML = '<svg viewBox="0 0 24 24"><path d="' + pp + '"/></svg>'; }
   }
-  function fpAt(e) { var r = $('fp-track').getBoundingClientRect(), d = video.duration || 0; if (!(r.width > 0 && d > 0)) return; scrub = Math.max(0, Math.min(d - 2, (e.clientX - r.left) / r.width * d)); fpPaint(); }
+  function fpBound(t) { return Math.max(Date.now() - CU_MAX + 60000, Math.min(Date.now(), t)); }
+  function fpAt(e) {
+    if (fpLive()) { var q = $('fp-track').getBoundingClientRect(); if (q.width > 0 && fpSp) { scrub = fpBound(fpSp.s + Math.max(0, Math.min(1, (e.clientX - q.left) / q.width)) * (fpSp.e - fpSp.s)); fpPaint(); } return; }
+    var r = $('fp-track').getBoundingClientRect(), d = video.duration || 0; if (!(r.width > 0 && d > 0)) return; scrub = Math.max(0, Math.min(d - 2, (e.clientX - r.left) / r.width * d)); fpPaint(); }
   function fpStep(sec) {                                         // several taps add up; one jump once they stop
+    if (fpLive()) {
+      if (!canCatchup(current)) return; if (nat.on) nativeOff(true);
+      scrub = fpBound((scrub != null ? scrub : fpPos()) + sec * 1000); fpPaint(); clearTimeout(scrubT); scrubT = setTimeout(function () { scrubGo(); fpPaint(); }, 600); return;
+    }
     var d = video.duration || 0; if (!(d > 0)) return;
     scrub = Math.max(0, Math.min(d - 2, (scrub != null ? scrub : mirT()) + sec)); fpPaint(); clearTimeout(scrubT); scrubT = setTimeout(function () { scrubGo(); fpPaint(); }, 450);
   }
@@ -2852,7 +2880,13 @@
     $('fp').addEventListener('click', function (e) {
       var b = e.target.closest && e.target.closest('[data-p]'), a = b && b.getAttribute('data-p'); if (!a) return;
       e.stopPropagation(); fpArm();
-      if (a === 'close') { fpHide(); exitVodPlayer(); fpPaint(); }
+      if (a === 'close') { scrub = null; clearTimeout(scrubT); fpHide(); if (fpLive()) exitPlayer(); else exitVodPlayer(); fpPaint(); }
+      else if (a === 'prev' || a === 'next') { scrub = null; clearTimeout(scrubT); zap(a === 'next' ? 1 : -1); fpPaint(); }
+      else if (a === 'list') { fpHide(); plShow(); }
+      else if (a === 'fav') { toggleFav(current); fpPaint(); }
+      else if (a === 'live') { scrub = null; goLive(); fpPaint(); }
+      else if (a === 'chase') { chaseNext(); fpPaint(); }
+      else if (a === 'start' && fpLive()) { if (nat.on) nativeOff(true); startOver(); fpPaint(); }
       else if (a === 'pp') { togglePause(); fpPaint(); }
       else if (a === 'back') fpStep(-10);
       else if (a === 'fwd') fpStep(10);
@@ -2862,7 +2896,7 @@
       else if (a === 'cast') { if (current && current.jfId && !mirOn()) tvPick(); else mirGo(); }
     });
     var fpTr = $('fp-track');
-    fpTr.addEventListener('pointerdown', function (e) { if (!(video.duration > 0)) return; e.preventDefault(); clearTimeout(scrubT); fpDrag = true; try { fpTr.setPointerCapture(e.pointerId); } catch (x) {} $('fp').classList.add('drag'); fpAt(e); });
+    fpTr.addEventListener('pointerdown', function (e) { if (fpLive() ? !canCatchup(current) : !(video.duration > 0)) return; e.preventDefault(); clearTimeout(scrubT); if (fpLive()) { if (nat.on) nativeOff(true); fpSp = cuSpan(scrub != null ? scrub : fpPos()); } fpDrag = true; try { fpTr.setPointerCapture(e.pointerId); } catch (x) {} $('fp').classList.add('drag'); fpAt(e); });
     fpTr.addEventListener('pointermove', function (e) { if (fpDrag) fpAt(e); });
     fpTr.addEventListener('pointerup', function (e) { if (!fpDrag) return; fpAt(e); fpDrag = false; $('fp').classList.remove('drag'); scrubGo(); fpPaint(); fpArm(); });
     fpTr.addEventListener('pointercancel', function () { fpDrag = false; scrub = null; $('fp').classList.remove('drag'); fpPaint(); fpArm(); });
