@@ -2651,6 +2651,7 @@
   var awayAt = 0;
   function isLiveNow() { return !!(current && !current.vod && !ts && !pausedAt); }   // catch-up, or a pause of yours: continue where you were
   function liveLag() {
+    if (nat.on || nat.pending) return 0;                          // the TV's own player keeps to the broadcast itself; its clock can't be compared
     try {
       if (hls && hls.latency != null && isFinite(hls.latency) && hls.latency > 0) return hls.latency;
       var s = video.seekable; if (s && s.length) return s.end(s.length - 1) - video.currentTime;
