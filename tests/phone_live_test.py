@@ -19,6 +19,7 @@ async def main():
     async with async_playwright() as p:
         b = await launch(p); allok = True
         for name, ua, vw, vh, js in (('iphone', IP, 390, 844, IOS), ('iphone small', IP, 320, 568, IOS), ('iphone on its side', IP, 844, 390, IOS), ('android', AN, 412, 915, '')):
+            if len(sys.argv) > 1 and name not in sys.argv[1].split(','): continue
             NOW = time.time(); ctx = await b.new_context(viewport={'width': vw, 'height': vh}, is_mobile=True, has_touch=True, user_agent=ua, device_scale_factor=2); await ctx.add_init_script(js or '0'); pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
             async def route(r):
                 u = r.request.url; H = {'access-control-allow-origin': '*'}

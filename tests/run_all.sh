@@ -86,7 +86,10 @@ run "TV/Samsung/Android/computer/iPhone-size: TV↔radio by remote, tap, click" 
 run "Phones+tablets 320–1024px: buttons uncovered, no cut text" "^PASS" python3 tap_layout_test.py
 run "Android/iPhone/tablet/iPad: scrolling, pinned player, radio panel" "ALL PASS" python3 touch_scroll_test.py
 run "Showing it on a television: Chromecast (Android), AirPlay (iPhone)" "MIRROR PASS" python3 mirror_test.py
-run "A channel on a phone: pause, back and forward, the bar, start over, past programmes" "PHONELIVE PASS" python3 phone_live_test.py
+run "A channel on an iPhone: pause, back and forward, the bar, start over, past programmes, small picture" "PHONELIVE PASS" python3 phone_live_test.py iphone
+run "A channel on Android: the same" "PHONELIVE PASS" python3 phone_live_test.py android
+run "A channel on a small iPhone: the same" "PHONELIVE PASS" python3 phone_live_test.py "iphone small"
+run "A channel on an iPhone on its side: the same" "PHONELIVE PASS" python3 phone_live_test.py "iphone on its side"
 run "Play it on the television: from the phone to Samsung and Android TV" "TVREMOTE PASS" python3 tv_remote_test.py
 run "A 4K film on a phone: as it is, a slow server is waited for" "PHONEFILM PASS" python3 phone_film_test.py
 run "Phones and tablets: a way back from every VOD screen, by touch" "PHONEBACK PASS" python3 phone_back_test.py
