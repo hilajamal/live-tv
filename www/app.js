@@ -1694,7 +1694,7 @@
     clearTimeout(osdT); osdT = setTimeout(function () { $('osd').classList.remove('show'); }, 4500);
   }
   // ---------- catch-up: start over, rewind, pause live — on channels whose stream keeps the last 12 hours ----------
-  var CU_MAX = 12 * 3600e3, ts = null, pausedAt = 0, pausedWall = 0, tsTimer = null;
+  var CU_MAX = 12 * 3600e3, tsMoves = 0, ts = null, pausedAt = 0, pausedWall = 0, tsTimer = null;
   function catchupBase(ch) {
     if (!ch) return '';
     var s = sourcesFor(ch);
@@ -1732,14 +1732,22 @@
     var dvr = Math.min(CU_MAX, Math.ceil((now - target + 10 * 60000) / 60000) * 60000);
     stopActiveAudio(); killHls(); clearTimeout(stallT); clearTimeout(previewT);
     current = ch; ts = { target: target, seeked: false };
-    var url = dvrUrl(base, dvr);
+    var url = dvrUrl(base, dvr), openedAt = Date.now(), tries = 0, moves = tsMoves;
     setStageLogo(ch); markPlaying(); status('טוען…');
     stallT = setTimeout(function () { if (ts) { toast('הצפייה לאחור לא זמינה כרגע'); goLive(ch); } }, 15000);
     function seekTo() {
       if (!ts || ts.seeked) return;
       var e = liveEdge(), w = windowStart(); if (!e) return;
+      var want = e - (Date.now() - ts.target) / 1000, mineT = ts;
+      if (want < w - 5 && Date.now() - openedAt < 6000) return;                    // it knows only the last minutes so far: a moment more
       ts.seeked = true;
-      video.currentTime = Math.max(w + 1, e - (Date.now() - ts.target) / 1000);
+      video.currentTime = Math.max(w + 1, want);
+      // the jump is checked: a player that wasn't ready for it stays at the broadcast, and it is made again
+      if (tries++ < 4) setTimeout(function () {
+        if (ts !== mineT || scrub != null || moves !== tsMoves || pausedAt) return;
+        var off = behindLive() - (Date.now() - mineT.target) / 1000; if (Math.abs(off) < 45) return;
+        dlog('back in time: ' + Math.round(off) + 's off, again'); ts.seeked = false; seekTo();
+      }, 2500);
     }
     if (hlsOK) {
       // the window starts (dvr − wanted delay) before the target, so start loading right there (no load-then-seek)
@@ -1780,8 +1788,9 @@
     if (!ts) { if (sec < 0) playAt(current, Date.now() + sec * 1000); return; }
     var target = wallNow() + sec * 1000;
     if (target >= Date.now() - 15000) { goLive(); return; }
+    if (!ts.seeked && Math.abs(target - ts.target) < 9 * 60000) { ts.target = target; showTs(); return; }      // still opening (iPhone): it will go straight to the new place
     var pos = video.currentTime + sec;
-    if (pos > windowStart() + 3) { video.currentTime = pos; showTs(); } else playAt(current, target);
+    if (pos > windowStart() + 3) { tsMoves++; video.currentTime = pos; showTs(); } else playAt(current, target);
   }
   function togglePause() {
     if (!current) return;
@@ -2782,10 +2791,11 @@
   $('country-overlay').addEventListener('click', function (e) { if (e.target === this) closeCountries(); });
 
   // player area: tap = controls, swipe up/down = next/previous channel
-  var sx = 0, sy = 0, st = 0;
-  stage.addEventListener('touchstart', function (e) { var t = e.touches[0]; sx = t.clientX; sy = t.clientY; st = Date.now(); }, { passive: true });
+  var sx = 0, sy = 0, st = 0, sList = false;
+  stage.addEventListener('touchstart', function (e) { var t = e.touches[0]; sx = t.clientX; sy = t.clientY; st = Date.now(); sList = plOpen() || !!(e.target.closest && e.target.closest('#plist,#cubar')); }, { passive: true });      // a finger that scrolls the list of programmes doesn't change the channel under it
   stage.addEventListener('touchend', function (e) {
     var t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+    if (sList || plOpen()) return;
     if (mode === 'player' && Math.abs(dy) > 60 && Math.abs(dy) > Math.abs(dx) && Date.now() - st < 800) {
       zap(dy < 0 ? 1 : -1); e.preventDefault();
     }
@@ -2801,7 +2811,9 @@
     if (!it) { plHide(); return; }
     var i = +it.getAttribute('data-i');
     var tap = isTouch && plItems[i] && (plState(plItems[i]) === 'now' || (plState(plItems[i]) === 'past' && canCatchup(plCh)));      // by finger: what can be watched starts at once
-    if (i === plFocus || tap) { plFocus = i; plOK(); } else { plFocus = i; plPaint(); }
+    if (i === plFocus || tap) { plFocus = i; plOK(); return; }
+    plFocus = i; plPaint();
+    if (isTouch && plItems[i]) toast(plState(plItems[i]) === 'past' ? 'אין צפייה חוזרת בערוץ הזה' : 'התוכנית תשודר ב־' + hhmm(plItems[i].s));
   });
   stage.addEventListener('click', function (e) {
     var btn = e.target.closest && e.target.closest('[data-t]');
