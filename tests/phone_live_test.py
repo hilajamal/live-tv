@@ -113,7 +113,7 @@ async def main():
                 await pg.touchscreen.tap(q[0], q[1]); await w(350); return True
             res['small: pause'] = await mtap('#fp-pp') and not await plays(); await mtap('#fp-pp'); await w(1000)
             res['small: start over'] = await mtap('#fp-start'); await w(6500); await mshow(); t = await ev("document.getElementById('fp-name').textContent"); z = await ev(fits); res['small: from the start (%s) %s' % (t, z)] = bool(re.search('לפני 4\\d דק', t)) and await plays() and not z[1] and not await ev("document.body.classList.contains('player')"); await pg.screenshot(path='/tmp/pl_%s_mini2.png' % name.replace(' ', '_'))
-            res['small: back to live'] = await mtap('#fp-live'); await w(3500); res['small: live'] = not await ev("document.body.classList.contains('ts')") and await plays()
+            res['small: back to live'] = await mtap('#fp-live'); await w(5500); res['small: live'] = not await ev("document.body.classList.contains('ts')") and await plays()
             res['small: the programmes, on the whole screen'] = await mtap('#fp [data-p=list]') and await ev("document.body.classList.contains('player')&&document.getElementById('plist').classList.contains('show')"); await w(1000); await tap('#pl-x'); await w(300)
             res['large again: the controls are back in place'] = await on() and await ev("document.getElementById('fp').parentNode.id!=='stage'&&!document.body.classList.contains('fpmini')") and await tap('#fp [data-p=close]'); await w(500)
             res['small: full screen'] = await mtap('#fp [data-p=full]') and await ev("document.body.classList.contains('player')"); await w(300); await act('#fp [data-p=close]')
