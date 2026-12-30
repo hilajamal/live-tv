@@ -3685,7 +3685,8 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
   var vodQT = null;
   $('vod-q').addEventListener('input', function () { clearTimeout(vodQT); var v = this.value; vodQT = setTimeout(function () { vodSearch(v); }, 250); });
   // the library takes the whole screen: nothing of the channels screen (clock, strip, cards) peeks out at the side
-  function vodShow(on) { if (!on) trailerStop(); $('vod').classList.toggle('hidden', !on); document.body.classList.toggle('vod-open', !!on); }
+  var vodSince = 0;
+  function vodShow(on) { if (on && !document.body.classList.contains('vod-open')) vodSince = Date.now(); if (!on) trailerStop(); $('vod').classList.toggle('hidden', !on); document.body.classList.toggle('vod-open', !!on); }
   function renderVod() {
     var jfm = vodSrc === 'jf';
     var q = $('vod-q'); q.parentNode.classList.toggle('f', vodR < 0 && !(micF && vodSrc === 'all') && vodTop === (jfm ? JF_TABS.length : 0) && !isTouch);
@@ -3719,6 +3720,12 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
     vodTab = t; vodR = Math.min(vodR, -1); vodC = 0;
     if (jfTabsData) { vodBase = jfTabsData[t] || []; if (!vodQ) vodRows = vodBase; }
     renderVod();
+  }
+  // a tab that was pressed: it leaves the search results; "home" on the library's own first screen leads to the app's home page
+  function jfTabPress(t) {
+    if (t === 'home' && vodTab === 'home' && !vodQ) { if (Date.now() - vodSince > 1500) closeVod(); return; }      // not by the second half of a double press on the way in
+    if (vodQ) { clearTimeout(vodQT); vodQ = ''; $('vod-q').value = ''; $('vod-q').blur(); vodRows = vodBase; }
+    vodR = -1; vodC = 0; vodTab = ''; jfTab(t); vodTop = jfTabIdx(); renderVod(); $('vod').scrollTop = 0;
   }
   // the programme in focus: its name, details and summary at the top, like the channels screen
   // Kan gives each programme a summary on its own page: fetched after resting on it for a moment, and kept
@@ -3797,7 +3804,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
     if (vodLevel === 1 && jfEpsMode() && vodEF === 1) { vodEF = 0; renderEps(); return; }
     if (vodLevel === 1) { playEpisode(vodEps[vodE]); return; }
     if (vodR < 0 && vodSrc === 'jf' && vodTop === JF_TABS.length + 1) { jfSetup(); return; }
-    if (vodR < 0 && vodSrc === 'jf' && vodTop < JF_TABS.length) { if (vodRows.length) { vodR = 0; vodC = 0; } renderVod(); return; }
+    if (vodR < 0 && vodSrc === 'jf' && vodTop < JF_TABS.length) { if (vodQ || JF_TABS[vodTop][0] === 'home') { jfTabPress(JF_TABS[vodTop][0]); return; } if (vodRows.length) { vodR = 0; vodC = 0; } renderVod(); return; }
     if (vodR < 0 && micF && vodSrc === 'all') { micGo(); return; }
     if (vodR < 0) { var q = $('vod-q'); q.focus(); try { q.click(); } catch (e) {} return; }      // the TV shows its keyboard
     var it = vodRows[vodR] && vodRows[vodR].items[vodC]; if (!it) return;
@@ -4035,7 +4042,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
   $('vod').addEventListener('click', function (e) {
     var vc = e.target.closest && e.target.closest('.vc'), ve = e.target.closest && e.target.closest('.ve-it');
     var tb = e.target.closest && e.target.closest('.vt-tab[data-tab]');
-    if (tb && vodSrc === 'jf') { vodR = -1; vodC = 0; jfTab(tb.getAttribute('data-tab')); vodTop = jfTabIdx(); renderVod(); $('vod').scrollTop = 0; return; }          // by finger or mouse
+    if (tb && vodSrc === 'jf') { jfTabPress(tb.getAttribute('data-tab')); return; }          // by finger or mouse
     if (vc) { vodR = +vc.getAttribute('data-r'); vodC = +vc.getAttribute('data-c'); vodOK(); }
     else if (ve) { vodE = +ve.getAttribute('data-i'); renderEps(); playEpisode(vodEps[vodE]); }
     else if (e.target.closest && e.target.closest('.je-tab[data-s]')) {
