@@ -41,6 +41,7 @@ EN = ['Queen', 'Pink Floyd', 'David Gilmour', 'Roger Waters', 'Dire Straits', 'K
 WHOLE = re.compile(r'full (?:live )?(?:concert|show|set|performance|gig)|complete (?:concert|show)|\(full\)|הופעה מלאה|ההופעה המלאה|מופע מלא|המופע המלא|מופע שלם|המופע השלם|הופעה שלמה', re.I)
 NOT = re.compile(r'\b(?:cover|tribute (?:band|to)|karaoke|reaction|playlist|greatest hits|best of|full album|audio only|interview|podcast|trailer|teaser|lyrics|documentary|making of|red carpet|classic albums|the story of|on repeat|\w*bootleg|backing track|a\.?i\.?|guitar cover|drum cam)\b|קאבר|קריוקי|רצף|להיטים הגדולים|מיטב השירים|אלבום מלא|האלבום המלא|אודיו|ראיון|פודקאסט|סטנדאפ|הצגה|מחזמר|הרצאה|שיעור|פרק \d|טריילר|זהבה בן|עופר לוי|ילדים', re.I)
 SEARCH = ['היהודים הופעה מלאה', 'ברי סחרוף הופעה מלאה', 'איפה הילד הופעה מלאה', 'נשף רוק הופעה מלאה', 'אביב גפן הופעה מלאה', 'מופע הארנבות של ד"ר קספר הופעה מלאה', 'רוק ישראלי מארח הופעה מלאה', 'שרים מאיר אריאל מופע מלא', 'קורין אלאל מופע מלא', 'ערן צור מארח הופעה מלאה', 'פורטיס סחרוף הופעה מלאה', 'משינה הופעה מלאה', 'אהוד בנאי הופעה מלאה', 'כאן 11 מופע שלם']
+RULES = 2          # raise it when the rules above change: what was found by the older ones is looked at again
 log = []
 def say(*a): s = ' '.join(str(x) for x in a); log.append(s); print(s, flush=True)
 def get(url, n=2):
@@ -98,7 +99,9 @@ def load(p, d):
     except Exception: return d
 def key(t): return re.sub(r'\W+', '', t.lower())
 def find(path, limit=6):
-    st = load(path, {}); items = st.get('items', []); seen = set(st.get('seen', [])); gone = st.get('gone', {}); base = load(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'www', 'gigs.json'), {'rows': []})
+    st = load(path, {})
+    if st.get('rules') != RULES: st = {'gone': st.get('gone', {})}
+    items = st.get('items', []); seen = set(st.get('seen', [])); gone = st.get('gone', {}); base = load(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'www', 'gigs.json'), {'rows': []})
     have = [i for r in base['rows'] for i in r['items']]; ids = {i['id'] for i in have} | {i['id'] for i in items}; titles = {key(i['t']) for i in items}
     first = not items; limit = 14 if first else limit; cand = []; ok = 0
     for cid, who, name in CHANNELS:
@@ -149,7 +152,7 @@ def find(path, limit=6):
             gone[i] = g[-3:]
         time.sleep(.1)
     if n > max(5, len(ids) // 5): say('too many missing at once (%d): not believed' % n); gone = st.get('gone', {})
-    json.dump({'day': TODAY, 'items': items, 'gone': gone, 'seen': sorted(seen)[-4000:]}, open(path, 'w', encoding='utf-8'), ensure_ascii=False, indent=0)
+    json.dump({'day': TODAY, 'rules': RULES, 'items': items, 'gone': gone, 'seen': sorted(seen)[-4000:]}, open(path, 'w', encoding='utf-8'), ensure_ascii=False, indent=0)
     say('new:', added, '| found so far:', len(items), '| not playing:', [k for k, v in gone.items()])
 def merge(path, out):
     st = load(path, {}); g = load(out, {'rows': []}); off = {k for k, v in st.get('gone', {}).items() if len(v) >= 2}; items = [i for i in st.get('items', []) if i['id'] not in off]
