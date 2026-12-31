@@ -43,7 +43,7 @@ NOT = re.compile(r'\b(?:cover|tribute (?:band|to)|pov|barricades?|fan ?cam|multi
 HEB = dict(x.split('=') for x in '''Gidi Gov=גידי גוב|Yehudit Ravitz=יהודית רביץ|Mashina=משינה|Ehud Banai=אהוד בנאי|Shlomo Artzi=שלמה ארצי|Monica Sex=מוניקה סקס|Kaveret=כוורת|Yehuda Poliker=יהודה פוליקר|Arik Einstein=אריק איינשטיין|Eviatar Banai=אביתר בנאי|Ethnix=אתניקס|Corinne Allal=קורין אלאל|Ariel Zilber=אריאל זילבר|Izhar Ashdot=יזהר אשדות|Knesiyat Hasechel=כנסיית השכל|Hayehudim=היהודים|Shalom Hanoch=שלום חנוך|T-Slam=תיסלם|Gazoz=להקת גזוז|Itzhak Klepter=יצחק קלפטר|Meir Banai=מאיר בנאי|Hachaverim shel Natasha=החברים של נטאשה|Etti Ankri=אתי אנקרי|Yigal Bashan=יגאל בשן|Berry Sakharof=ברי סחרוף|Assaf Amdursky=אסף אמדורסקי|Gali Atari=גלי עטרי|Eifo Hayeled=איפה הילד|Mercedes Band=מרסדס בנד|Alon Eder Velehaka=אלון עדר|Danny Sanderson=דני סנדרסון|Girafot=ג'ירפות|Aviv Geffen=אביב גפן|Rona Kenan=רונה קינן|Karolina=קרולינה|Meir Ariel=מאיר אריאל|Matti Caspi=מתי כספי|David Broza=דויד ברוזה|Yehoram Gaon=יהורם גאון|Yossi Banai=יוסי בנאי|Nurit Galron=נורית גלרון|Arkadi Duchin=ארקדי דוכין|Shlomo Gronich=שלמה גרוניך|Shotei Hanevuah=שוטי הנבואה|Teapacks=טיפקס|Yoni Rechter=יוני רכטר|Haparvarim=הפרברים|Riki Gal=ריקי גל|Shem-Tov Levi=שם טוב לוי|Beit Habubot=בית הבובות|Full Trunk=פול טראנק|Ninet Tayeb=נינט|Rami Kleinstein=רמי קלינשטיין|Ivri Lider=עברי לידר|Yoni Bloch=יוני בלוך|Avraham Tal=אברהם טל|Arik Sinai=אריק סיני|Shai Tsabari=שי צברי|Tomer Yosef=תומר יוסף|Guy Mazig=גיא מזיג|Jimbo J=ג'ימבו ג'יי'''.split('|'))      # the videos are named in Hebrew
 SEARCH = ['היהודים הופעה מלאה', 'ברי סחרוף הופעה מלאה', 'איפה הילד הופעה מלאה', 'נשף רוק הופעה מלאה', 'אביב גפן הופעה מלאה', 'מופע הארנבות של ד"ר קספר הופעה מלאה', 'רוק ישראלי מארח הופעה מלאה', 'שרים מאיר אריאל מופע מלא', 'קורין אלאל מופע מלא', 'ערן צור מארח הופעה מלאה', 'פורטיס סחרוף הופעה מלאה', 'משינה הופעה מלאה', 'אהוד בנאי הופעה מלאה', 'כאן 11 מופע שלם']
 BLOCK = {'5OlgPdKc9uw', 'q61EF1R0HVg', 'jtXBCz6diZY', 'oZdU2fPy6g4', 'h_-Qs-XHYQY', 'MXZt6s5T_gk', 'mvhDICxDppQ', 'QN0U47a3o2g', 'HuSbu10RVoM'}      # looked at: only sound, or not allowed outside YouTube
-RULES = 5          # raise it when the rules above change: what was found by the older ones is looked at again
+RULES = 6          # raise it when the rules above change: what was found by the older ones is looked at again
 log = []
 def say(*a): s = ' '.join(str(x) for x in a); log.append(s); print(s, flush=True)
 def get(url, n=2):
@@ -117,7 +117,7 @@ def moves(i):                                                    # sound over a 
 def about(i):                                                    # who, where, which songs: from the video's own description
     try: h = get('https://www.youtube.com/watch?hl=en&v=' + i).decode('utf-8', 'replace')
     except Exception: return ''
-    m = re.search(r'"shortDescription":("(?:[^"\\\\]|\\\\.)*")', h)
+    m = re.search(r'"shortDescription":("(?:[^"\\]|\\.)*")', h)
     if not m: return ''
     keep = []; songs = []
     for l in json.loads(m.group(1)).split('\n'):
