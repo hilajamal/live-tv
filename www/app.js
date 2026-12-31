@@ -3701,7 +3701,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
       if (jfTabsData && t[0] !== T[0][0] && !(jfTabsData[t[0]] || []).length) return '';
       return '<div class="vt-tab' + (t[0] === vodTab ? ' on' : '') + (vodR < 0 && vodTop === i && !isTouch ? ' f' : '') + '" data-tab="' + t[0] + '">' + icTitle(t[1]) + '</div>';
     }).join('') : '';
-    var html = '', first = isTouch ? 0 : vodSrc === 'jf' ? Math.max(0, vodR) : Math.max(0, Math.min(Math.max(vodR, 0), vodRows.length - 2));
+    var html = '', first = isTouch ? 0 : tabsNow().length ? Math.max(0, vodR) : Math.max(0, Math.min(Math.max(vodR, 0), vodRows.length - 2));
     for (var r = first; r < (isTouch ? vodRows.length : Math.min(vodRows.length, first + 3)); r++) {
       var row = vodRows[r], cards = '';
       // only the cards near the focus are drawn: a row can hold hundreds of programmes
@@ -3709,7 +3709,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
       for (var c = c0; c < c1; c++) {
         var it = row.items[c];
         cards += '<div class="vc' + (it.tall ? ' tall' : '') + (it.logo ? ' lg' : '') + (r === vodR && c === vodC && !isTouch ? ' f' : '') + '" data-r="' + r + '" data-c="' + c + '"><div class="vi"><img loading="lazy" src="' + esc(it.img) + '" alt=""' + (vodSrc !== 'jf' ? ' onload="vcFit(this)"' : '') + ' onerror="this.style.visibility=\'hidden\'">' +
-          (it.pct ? '<i class="vpct"><b style="width:' + it.pct + '%"></b></i>' : '') + '</div><div class="vt">' + (it.when ? '<small>' + esc(it.when) + '</small>' : '') + esc(it.t) + '</div></div>';
+          (it.pct ? '<i class="vpct"><b style="width:' + it.pct + '%"></b></i>' : '') + '</div><div class="vt">' + (it.when ? '<small>' + esc(it.when) + '</small>' : '') + (vodSrc === 'gigs' ? '<b>' + esc(it.t) + '</b>' : esc(it.t)) + '</div></div>';
       }
       html += '<div class="vr"><h3>' + icTitle(row.title) + '</h3><div class="vr-track">' + cards + '</div></div>';
     }
