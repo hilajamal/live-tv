@@ -5462,7 +5462,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
     var f = document.createElement('iframe'), x = gig = { it: it, f: f, t: at, d: 0, st: -1, to: null };
     f.setAttribute('allow', 'autoplay; encrypted-media; fullscreen; picture-in-picture'); f.setAttribute('allowfullscreen', ''); f.tabIndex = -1;
     f.src = UPDATE_BASE + 'g.html#' + it.yt + ',' + Math.floor(at) + ',' + (isTouch ? 1 : 0);
-    $('gig-f').innerHTML = ''; $('gig-f').appendChild(f); $('gig-t').textContent = it.t; $('gig-m').textContent = [it.m, it.d].filter(Boolean).join(' · ');
+    $('gig-f').innerHTML = ''; $('gig-f').appendChild(f); $('gig-t').textContent = it.t; $('gig-m').textContent = [it.t, it.m, it.d].filter(Boolean).join(' · ');
     $('gig-msg').textContent = isTouch ? '' : 'פותח את ההופעה…'; $('gig').className = 'load'; document.body.classList.add('gig-on'); gigPaint(); gigShow(); dlog('gig ' + it.yt);
     x.wt = setTimeout(function () { if (gig === x && x.st !== 1 && !isTouch) gigFail(x, 'הנגן של YouTube לא נפתח במסך הזה. נסו שוב, או הופעה אחרת'); }, 30000);
   }

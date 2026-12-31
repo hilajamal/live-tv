@@ -89,9 +89,10 @@ def moves(i):                                                    # sound over a 
     d = lambda a, b: ImageStat.Stat(ImageChops.difference(a, b)).mean[0]
     return min(d(p[0], p[1]), d(p[1], p[2]), d(p[0], p[2])) > 4
 def tidy(t):
+    t = re.sub(r'(?:אוצרות\s+)?ארכיון (?:שיר )?ישראלי|רון בכר|israeli (?:archive|song)', ' - ', t, flags=re.I)
     t = re.sub(r'\s*[\[(](?:full[^\])]*|hd|4k|official[^\])]*|pro-?shot|hq)[\])]', '', t, flags=re.I)
-    t = re.sub(r'\s*[-–|:]*\s*\(?(?:full (?:live )?(?:concert|show)(?: live)?|הופעה מלאה|ההופעה המלאה|המופע המלא|מופע מלא|מופע שלם|המופע השלם)\)?\s*', ' | ', t, flags=re.I)
-    return re.sub(r'(?:\s*[|–-]\s*){2,}', ' | ', re.sub(r'\s+', ' ', t)).strip(' |-–:')[:80]
+    t = re.sub(r'\s*[-–|:]*\s*\(?ב?(?:full (?:live )?(?:concert|show)(?: live)?|הופעה מלאה|ההופעה המלאה|המופע המלא|מופע מלא|מופע שלם|המופע השלם)\)?\s*', ' | ', t, flags=re.I)
+    return re.sub(r'(?:\s*[|–-]\s*){2,}', ' | ', re.sub(r'\s+', ' ', t)).strip(' |-–:.,')[:80]
 def load(p, d):
     try: return json.load(open(p, encoding='utf-8'))
     except Exception: return d
@@ -112,7 +113,7 @@ def find(path, limit=6):
         time.sleep(1)
     say('pages read:', ok, 'of', len(CHANNELS) + len(SEARCH), '| videos:', len(cand))
     if not ok: say('YouTube gave nothing today: the list stays as it is'); sys.exit(3)
-    added = 0; per = {}; did = set(); shows = [(known(i['t'] + ' ' + str(i['d']))[1], i['y'], i['min']) for i in have + items]
+    added = 0; per = {}; did = set(); shows = [(known(i['t'])[1] or known(str(i['d']))[1], i['y'], i['min']) for i in have + items]
     for (i, t, m, _), who, name in cand:
         if added >= limit: break
         if i in ids or i in seen: continue

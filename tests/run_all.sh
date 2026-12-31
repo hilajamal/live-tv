@@ -92,6 +92,7 @@ run "A channel on a small iPhone: the same" "PHONELIVE PASS" python3 phone_live_
 run "A channel on an iPhone on its side: the same" "PHONELIVE PASS" python3 phone_live_test.py "iphone on its side"
 run "Play it on the television: from the phone to Samsung and Android TV" "TVREMOTE PASS" python3 tv_remote_test.py
 run "A 4K film on a phone: as it is, a slow server is waited for" "PHONEFILM PASS" python3 phone_film_test.py
+run "Concerts: remote and touch, tabs, carry on, next part, search" "GIGS PASS" python3 gigs_test.py
 run "VOD: Home leaves a search and leads to the home page, by touch and remote" "VODHOME PASS" python3 vod_home_test.py
 run "Phones and tablets: a way back from every VOD screen, by touch" "PHONEBACK PASS" python3 phone_back_test.py
 else
