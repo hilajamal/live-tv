@@ -42,7 +42,8 @@ WHOLE = re.compile(r'full (?:live )?(?:concert|show|set|performance|gig)|complet
 NOT = re.compile(r'\b(?:cover|tribute (?:band|to)|pov|barricades?|fan ?cam|multi ?cam|phone|audience|soundboard|compilation|subtitulado|karaoke|reaction|playlist|greatest hits|best of|full album|audio only|interview|podcast|trailer|teaser|lyrics|documentary|making of|red carpet|classic albums|the story of|on repeat|\w*bootleg|backing track|a\.?i\.?|guitar cover|drum cam)\b|קאבר|קריוקי|רצף|להיטים הגדולים|מיטב השירים|אלבום מלא|האלבום המלא|אודיו|ראיון|פודקאסט|סטנדאפ|הצגה|מחזמר|הרצאה|שיעור|פרק \d|טריילר|זהבה בן|עופר לוי|ילדים', re.I)
 HEB = dict(x.split('=') for x in '''Gidi Gov=גידי גוב|Yehudit Ravitz=יהודית רביץ|Mashina=משינה|Ehud Banai=אהוד בנאי|Shlomo Artzi=שלמה ארצי|Monica Sex=מוניקה סקס|Kaveret=כוורת|Yehuda Poliker=יהודה פוליקר|Arik Einstein=אריק איינשטיין|Eviatar Banai=אביתר בנאי|Ethnix=אתניקס|Corinne Allal=קורין אלאל|Ariel Zilber=אריאל זילבר|Izhar Ashdot=יזהר אשדות|Knesiyat Hasechel=כנסיית השכל|Hayehudim=היהודים|Shalom Hanoch=שלום חנוך|T-Slam=תיסלם|Gazoz=להקת גזוז|Itzhak Klepter=יצחק קלפטר|Meir Banai=מאיר בנאי|Hachaverim shel Natasha=החברים של נטאשה|Etti Ankri=אתי אנקרי|Yigal Bashan=יגאל בשן|Berry Sakharof=ברי סחרוף|Assaf Amdursky=אסף אמדורסקי|Gali Atari=גלי עטרי|Eifo Hayeled=איפה הילד|Mercedes Band=מרסדס בנד|Alon Eder Velehaka=אלון עדר|Danny Sanderson=דני סנדרסון|Girafot=ג'ירפות|Aviv Geffen=אביב גפן|Rona Kenan=רונה קינן|Karolina=קרולינה|Meir Ariel=מאיר אריאל|Matti Caspi=מתי כספי|David Broza=דויד ברוזה|Yehoram Gaon=יהורם גאון|Yossi Banai=יוסי בנאי|Nurit Galron=נורית גלרון|Arkadi Duchin=ארקדי דוכין|Shlomo Gronich=שלמה גרוניך|Shotei Hanevuah=שוטי הנבואה|Teapacks=טיפקס|Yoni Rechter=יוני רכטר|Haparvarim=הפרברים|Riki Gal=ריקי גל|Shem-Tov Levi=שם טוב לוי|Beit Habubot=בית הבובות|Full Trunk=פול טראנק|Ninet Tayeb=נינט|Rami Kleinstein=רמי קלינשטיין|Ivri Lider=עברי לידר|Yoni Bloch=יוני בלוך|Avraham Tal=אברהם טל|Arik Sinai=אריק סיני|Shai Tsabari=שי צברי|Tomer Yosef=תומר יוסף|Guy Mazig=גיא מזיג|Jimbo J=ג'ימבו ג'יי'''.split('|'))      # the videos are named in Hebrew
 SEARCH = ['היהודים הופעה מלאה', 'ברי סחרוף הופעה מלאה', 'איפה הילד הופעה מלאה', 'נשף רוק הופעה מלאה', 'אביב גפן הופעה מלאה', 'מופע הארנבות של ד"ר קספר הופעה מלאה', 'רוק ישראלי מארח הופעה מלאה', 'שרים מאיר אריאל מופע מלא', 'קורין אלאל מופע מלא', 'ערן צור מארח הופעה מלאה', 'פורטיס סחרוף הופעה מלאה', 'משינה הופעה מלאה', 'אהוד בנאי הופעה מלאה', 'כאן 11 מופע שלם']
-RULES = 3          # raise it when the rules above change: what was found by the older ones is looked at again
+BLOCK = {'5OlgPdKc9uw', 'q61EF1R0HVg', 'jtXBCz6diZY', 'oZdU2fPy6g4', 'h_-Qs-XHYQY', 'MXZt6s5T_gk', 'mvhDICxDppQ', 'QN0U47a3o2g', 'HuSbu10RVoM'}      # looked at: only sound, or not allowed outside YouTube
+RULES = 4          # raise it when the rules above change: what was found by the older ones is looked at again
 log = []
 def say(*a): s = ' '.join(str(x) for x in a); log.append(s); print(s, flush=True)
 def get(url, n=2):
@@ -145,7 +146,7 @@ def find(path, limit=6):
     added = 0; per = {}; did = set(); shows = [(known(i['t'])[1] or known(str(i['d']))[1], i['y'], i['min']) for i in have + items]
     for (i, t, m, _, views), who, name in cand:
         if added >= limit: break
-        if i in ids or i in seen: continue
+        if i in ids or i in seen or i in BLOCK: continue
         k, art = known(t); art = art or name; why = ''; y = re.findall(r'(?<!\d)(19[6-9]\d|20[0-4]\d)(?!\d)', t); y = int(y[-1]) if y else 0
         if m < 45 or m > 260: why = 'length'
         elif NOT.search(t): why = 'words'
@@ -153,7 +154,7 @@ def find(path, limit=6):
         elif not WHOLE.search(t) and not (k == 'il' and re.search('מופע|הופעה|צוותא|שידור מלא|תוכנית מלאה', t)) and not (who == 'all' and re.search(r'live (?:at|in|from)|rockpalast', t, re.I)): why = 'not whole'
         elif who != 'all' and not k: why = 'artist'
         elif key(tidy(t)) in titles: why = 'twice'
-        elif any(a == art and abs(m - n) < 13 and (not y or not z or y == z) for a, z, n in shows): why = 'the same concert'
+        elif any(a == art and (y == z if y and z else abs(m - n) < 13) for a, z, n in shows): why = 'the same concert'
         elif art in did or per.get(name, 0) >= (3 if first else 2): continue      # not everything from one place; the rest on other days
         if not why:
             p = plays(i)
