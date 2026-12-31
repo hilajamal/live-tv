@@ -30,7 +30,7 @@ UC9HKX4sDEYdgDEQTV9iy9yw|all|Dire Straits
 UCi2KNss4Yx73NG0JARSFe0A|all|Foo Fighters
 UClh2CI968a1tE8pQ31pg_Ww|known|Rock & Roll Hall of Fame
 '''.strip().split('\n')]
-IL = ['אביב גפן', 'נשף רוק', 'מאיר אריאל', 'קורין אלאל', 'ברי סחרוף', 'היהודים', 'איפה הילד', 'חמי רודנר', 'ד"ר קספר', 'דוקטור קספר', 'ד״ר קספר', 'מוניקה סקס', 'פורטיס', 'החברים של נטאשה', 'ארקדי דוכין',
+IL = ['לילה גוב', 'הכבש השישה עשר', 'הכבש הששה עשר', 'הגבעטרון', 'הדודאים', 'חוה אלברשטיין', 'חווה אלברשטיין', 'אביב גפן', 'נשף רוק', 'מאיר אריאל', 'קורין אלאל', 'ברי סחרוף', 'היהודים', 'איפה הילד', 'חמי רודנר', 'ד"ר קספר', 'דוקטור קספר', 'ד״ר קספר', 'מוניקה סקס', 'פורטיס', 'החברים של נטאשה', 'ארקדי דוכין',
       'מיכה שטרית', 'שלום חנוך', 'ערן צור', 'שלומי שבן', 'אסף אמדורסקי', 'אביתר בנאי', 'אהוד בנאי', 'מאיר בנאי', 'כנסיית השכל', 'רוקפור', 'משינה', 'תיסלם', 'כוורת', 'אתניקס', 'יזהר אשדות', 'דודי לוי', 'יהודית רביץ',
       'גידי גוב', 'דני סנדרסון', 'יהודה פוליקר', 'בנזין', 'נושאי המגבעת', 'זקני צפת', 'הבילויים', 'רונה קינן', 'אלונה דניאל', 'דנה ברגר', 'עמיר לב', 'גבריאל בלחסן', 'אלג׳יר', "אלג'יר", 'טאטרן', 'ג׳ירפות', "ג'ירפות", 'מרסדס בנד', 'פונץ׳', 'שלמה ארצי', 'מתי כספי', 'דודו טסה', 'נינט', 'איה כורם', 'סינרגיה', 'אורפנד לנד']
 EN = ['Queen', 'Pink Floyd', 'David Gilmour', 'Roger Waters', 'Dire Straits', 'Knopfler', 'U2', 'The Police', 'Sting', 'INXS', 'Depeche Mode', 'The Cure', 'Radiohead', 'Red Hot Chili', 'Foo Fighters', 'Metallica', 'Guns N', 'Pearl Jam', 'Oasis', 'Muse', 'Green Day', 'Bon Jovi',
@@ -39,9 +39,10 @@ EN = ['Queen', 'Pink Floyd', 'David Gilmour', 'Roger Waters', 'Dire Straits', 'K
       'Annie Lennox', 'Genesis', 'Phil Collins', 'Peter Gabriel', 'Toto', 'Journey', 'Foreigner', 'Def Leppard', 'Europe', 'Van Halen', 'AC/DC', 'Iron Maiden', 'Deep Purple', 'ZZ Top', 'Eric Clapton', 'Tom Petty', 'Billy Joel', 'Elton John', 'The Who', 'Paul McCartney', 'George Harrison', 'Midnight Oil', 'Pixies',
       'Rage Against', 'System Of A Down', 'Bryan Adams', 'Heart', 'Pretenders', 'Blondie', 'Talking Heads', 'Joy Division', 'New Order', 'Live Aid', 'Live 8', 'Farm Aid', 'Rock & Roll Hall of Fame', 'Freddie Mercury Tribute', 'Queens Of The Stone', 'Incubus', 'Creed', 'Nickelback', '3 Doors Down', 'Bush']
 WHOLE = re.compile(r'full (?:live )?(?:concert|show|set|performance|gig)|complete (?:concert|show)|\(full\)|הופעה מלאה|ההופעה המלאה|מופע מלא|המופע המלא|מופע שלם|המופע השלם|הופעה שלמה', re.I)
-NOT = re.compile(r'\b(?:cover|tribute (?:band|to)|karaoke|reaction|playlist|greatest hits|best of|full album|audio only|interview|podcast|trailer|teaser|lyrics|documentary|making of|red carpet|classic albums|the story of|on repeat|\w*bootleg|backing track|a\.?i\.?|guitar cover|drum cam)\b|קאבר|קריוקי|רצף|להיטים הגדולים|מיטב השירים|אלבום מלא|האלבום המלא|אודיו|ראיון|פודקאסט|סטנדאפ|הצגה|מחזמר|הרצאה|שיעור|פרק \d|טריילר|זהבה בן|עופר לוי|ילדים', re.I)
+NOT = re.compile(r'\b(?:cover|tribute (?:band|to)|pov|barricades?|fan ?cam|multi ?cam|phone|audience|soundboard|compilation|subtitulado|karaoke|reaction|playlist|greatest hits|best of|full album|audio only|interview|podcast|trailer|teaser|lyrics|documentary|making of|red carpet|classic albums|the story of|on repeat|\w*bootleg|backing track|a\.?i\.?|guitar cover|drum cam)\b|קאבר|קריוקי|רצף|להיטים הגדולים|מיטב השירים|אלבום מלא|האלבום המלא|אודיו|ראיון|פודקאסט|סטנדאפ|הצגה|מחזמר|הרצאה|שיעור|פרק \d|טריילר|זהבה בן|עופר לוי|ילדים', re.I)
+HEB = dict(x.split('=') for x in '''Gidi Gov=גידי גוב|Yehudit Ravitz=יהודית רביץ|Mashina=משינה|Ehud Banai=אהוד בנאי|Shlomo Artzi=שלמה ארצי|Monica Sex=מוניקה סקס|Kaveret=כוורת|Yehuda Poliker=יהודה פוליקר|Arik Einstein=אריק איינשטיין|Eviatar Banai=אביתר בנאי|Ethnix=אתניקס|Corinne Allal=קורין אלאל|Ariel Zilber=אריאל זילבר|Izhar Ashdot=יזהר אשדות|Knesiyat Hasechel=כנסיית השכל|Hayehudim=היהודים|Shalom Hanoch=שלום חנוך|T-Slam=תיסלם|Gazoz=להקת גזוז|Itzhak Klepter=יצחק קלפטר|Meir Banai=מאיר בנאי|Hachaverim shel Natasha=החברים של נטאשה|Etti Ankri=אתי אנקרי|Yigal Bashan=יגאל בשן|Berry Sakharof=ברי סחרוף|Assaf Amdursky=אסף אמדורסקי|Gali Atari=גלי עטרי|Eifo Hayeled=איפה הילד|Mercedes Band=מרסדס בנד|Alon Eder Velehaka=אלון עדר|Danny Sanderson=דני סנדרסון|Girafot=ג'ירפות|Aviv Geffen=אביב גפן|Rona Kenan=רונה קינן|Karolina=קרולינה|Meir Ariel=מאיר אריאל|Matti Caspi=מתי כספי|David Broza=דויד ברוזה|Yehoram Gaon=יהורם גאון|Yossi Banai=יוסי בנאי|Nurit Galron=נורית גלרון|Arkadi Duchin=ארקדי דוכין|Shlomo Gronich=שלמה גרוניך|Shotei Hanevuah=שוטי הנבואה|Teapacks=טיפקס|Yoni Rechter=יוני רכטר|Haparvarim=הפרברים|Riki Gal=ריקי גל|Shem-Tov Levi=שם טוב לוי|Beit Habubot=בית הבובות|Full Trunk=פול טראנק|Ninet Tayeb=נינט|Rami Kleinstein=רמי קלינשטיין|Ivri Lider=עברי לידר|Yoni Bloch=יוני בלוך|Avraham Tal=אברהם טל|Arik Sinai=אריק סיני|Shai Tsabari=שי צברי|Tomer Yosef=תומר יוסף|Guy Mazig=גיא מזיג|Jimbo J=ג'ימבו ג'יי'''.split('|'))      # the videos are named in Hebrew
 SEARCH = ['היהודים הופעה מלאה', 'ברי סחרוף הופעה מלאה', 'איפה הילד הופעה מלאה', 'נשף רוק הופעה מלאה', 'אביב גפן הופעה מלאה', 'מופע הארנבות של ד"ר קספר הופעה מלאה', 'רוק ישראלי מארח הופעה מלאה', 'שרים מאיר אריאל מופע מלא', 'קורין אלאל מופע מלא', 'ערן צור מארח הופעה מלאה', 'פורטיס סחרוף הופעה מלאה', 'משינה הופעה מלאה', 'אהוד בנאי הופעה מלאה', 'כאן 11 מופע שלם']
-RULES = 2          # raise it when the rules above change: what was found by the older ones is looked at again
+RULES = 3          # raise it when the rules above change: what was found by the older ones is looked at again
 log = []
 def say(*a): s = ' '.join(str(x) for x in a); log.append(s); print(s, flush=True)
 def get(url, n=2):
@@ -65,15 +66,38 @@ def videos(j):                                                   # every video o
         v = x.get('videoRenderer') or x.get('gridVideoRenderer')
         if v:
             t = v.get('title', {}); t = t.get('simpleText') or ''.join(r['text'] for r in t.get('runs', [])); l = (v.get('lengthText') or {}).get('simpleText')
-            if l: out.append((v['videoId'], t, mins(l), ''.join(r['text'] for r in (v.get('ownerText') or {}).get('runs', []))))
+            n = re.sub(r'\D', '', (v.get('viewCountText') or {}).get('simpleText', '') or '0')
+            if l: out.append((v['videoId'], t, mins(l), ''.join(r['text'] for r in (v.get('ownerText') or {}).get('runs', [])), int(n or 0)))
             return
         v = x.get('lockupViewModel')
         if v:
             l = re.search(r'"text": "(\d+(?::\d\d)+)"', json.dumps(v)); t = v.get('metadata', {}).get('lockupMetadataViewModel', {}).get('title', {}).get('content', '')
-            if l and t and len(v.get('contentId', '')) == 11: out.append((v['contentId'], t, mins(l.group(1)), ''))
+            if l and t and len(v.get('contentId', '')) == 11: out.append((v['contentId'], t, mins(l.group(1)), '', 0))
             return
         for k in x: walk(x[k])
     walk(j); return out
+def taste(st):                                                   # artists like the ones in gigs_taste.txt; asked again once a week
+    c = st.get('taste') or {}
+    if c.get('day', '') > (datetime.date.today() - datetime.timedelta(days=7)).isoformat(): return c
+    seeds = [l.strip() for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'gigs_taste.txt'), encoding='utf-8') if l.strip() and l[0] != '#']
+    ask = lambda u: json.loads(get(u)); votes = {}
+    for s in seeds:
+        try:
+            a = ask('https://api.deezer.com/search/artist?q=' + urllib.parse.quote(s))['data']
+            if not a: continue
+            il = bool(re.search('[א-ת]', s))
+            for x in ask('https://api.deezer.com/artist/%d/related' % a[0]['id'])['data']: votes.setdefault(x['name'], []).append(il)
+        except Exception as e: say('taste', s, repr(e))
+        time.sleep(.3)
+    il, en = [], []
+    for n, v in votes.items():
+        if len(v) < 2: continue
+        if sum(v) * 2 < len(v): en.append(n); continue
+        if re.search('[א-ת]', n): il.append(n); continue
+        il.append(HEB[n]) if n in HEB else say('taste: no Hebrew name for', n)
+    if len(il) + len(en) < 10: return c                           # a bad day for the service: what we had stays
+    say('taste:', len(il), 'Israeli:', ', '.join(il)); say('taste:', len(en), 'others:', ', '.join(en))
+    return {'day': TODAY, 'il': il, 'en': en}
 def known(t):
     for n in IL:
         if n in t: return 'il', 'אביב גפן' if n == 'נשף רוק' else 'קספר' if 'קספר' in n else n
@@ -100,7 +124,8 @@ def load(p, d):
 def key(t): return re.sub(r'\W+', '', t.lower())
 def find(path, limit=6):
     st = load(path, {})
-    if st.get('rules') != RULES: st = {'gone': st.get('gone', {})}
+    if st.get('rules') != RULES: st = {'gone': st.get('gone', {}), 'taste': st.get('taste')}
+    tst = taste(st); IL.extend(n for n in tst.get('il', []) if len(n) > 3 and n not in IL and not NOT.search(n)); EN.extend(n for n in tst.get('en', []) if len(n) > 3 and n not in EN)
     items = st.get('items', []); seen = set(st.get('seen', [])); gone = st.get('gone', {}); base = load(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'www', 'gigs.json'), {'rows': []})
     have = [i for r in base['rows'] for i in r['items']]; ids = {i['id'] for i in have} | {i['id'] for i in items}; titles = {key(i['t']) for i in items}
     first = not items; limit = 14 if first else limit; cand = []; ok = 0
@@ -109,21 +134,23 @@ def find(path, limit=6):
         except Exception as e: say('channel', name, repr(e)); continue
         for v in vs: cand.append((v, who, name))
         time.sleep(1)
-    for q in SEARCH:
+    turn = lambda L, n: [L[(datetime.date.today().toordinal() * n + i) % len(L)] for i in range(min(n, len(L)))] if L else []
+    for q in SEARCH + [n + ' הופעה מלאה' for n in turn(IL, 10)] + [n + ' full concert' for n in turn(tst.get('en', []), 6)]:      # a few artists a day, all of them within a week or two
         try: vs = videos(page('https://www.youtube.com/results?hl=en&sp=EgIYAg%253D%253D&search_query=' + urllib.parse.quote(q))); ok += bool(vs)
         except Exception as e: say('search', q, repr(e)); continue
-        for v in vs: cand.append((v, 'search', v[3]))
+        for v in vs: cand.append((v, 'world' if q.endswith('full concert') else 'search', v[3]))
         time.sleep(1)
-    say('pages read:', ok, 'of', len(CHANNELS) + len(SEARCH), '| videos:', len(cand))
+    say('pages read:', ok, 'of', len(CHANNELS) + len(SEARCH) + 16, '| videos:', len(cand))
     if not ok: say('YouTube gave nothing today: the list stays as it is'); sys.exit(3)
     added = 0; per = {}; did = set(); shows = [(known(i['t'])[1] or known(str(i['d']))[1], i['y'], i['min']) for i in have + items]
-    for (i, t, m, _), who, name in cand:
+    for (i, t, m, _, views), who, name in cand:
         if added >= limit: break
         if i in ids or i in seen: continue
         k, art = known(t); art = art or name; why = ''; y = re.findall(r'(?<!\d)(19[6-9]\d|20[0-4]\d)(?!\d)', t); y = int(y[-1]) if y else 0
         if m < 45 or m > 260: why = 'length'
         elif NOT.search(t): why = 'words'
-        elif not WHOLE.search(t) and not (who == 'all' and re.search(r'live (?:at|in|from)|rockpalast', t, re.I)): why = 'not whole'
+        elif who == 'world' and views < 30000: why = 'few saw it'
+        elif not WHOLE.search(t) and not (k == 'il' and re.search('מופע|הופעה|צוותא|שידור מלא|תוכנית מלאה', t)) and not (who == 'all' and re.search(r'live (?:at|in|from)|rockpalast', t, re.I)): why = 'not whole'
         elif who != 'all' and not k: why = 'artist'
         elif key(tidy(t)) in titles: why = 'twice'
         elif any(a == art and abs(m - n) < 13 and (not y or not z or y == z) for a, z, n in shows): why = 'the same concert'
@@ -152,7 +179,7 @@ def find(path, limit=6):
             gone[i] = g[-3:]
         time.sleep(.1)
     if n > max(5, len(ids) // 5): say('too many missing at once (%d): not believed' % n); gone = st.get('gone', {})
-    json.dump({'day': TODAY, 'rules': RULES, 'items': items, 'gone': gone, 'seen': sorted(seen)[-4000:]}, open(path, 'w', encoding='utf-8'), ensure_ascii=False, indent=0)
+    json.dump({'day': TODAY, 'rules': RULES, 'taste': tst, 'items': items, 'gone': gone, 'seen': sorted(seen)[-4000:]}, open(path, 'w', encoding='utf-8'), ensure_ascii=False, indent=0)
     say('new:', added, '| found so far:', len(items), '| not playing:', [k for k, v in gone.items()])
 def merge(path, out):
     st = load(path, {}); g = load(out, {'rows': []}); off = {k for k, v in st.get('gone', {}).items() if len(v) >= 2}; items = [i for i in st.get('items', []) if i['id'] not in off]
@@ -161,7 +188,7 @@ def merge(path, out):
     have = {i['id'] for r in rows for i in r['items']}
     for it in items:
         if it['id'] in have: continue
-        y = it['y']; r = by('רוק ישראלי') if it.get('il') else by('ה-80') if 1960 < y < 1990 else by('ה-90') if 1990 <= y < 2000 else by('ה-2000') if 2000 <= y < 2009 else by('אגדות')
+        y = it['y']; r = by('לילה גוב') if it.get('il') and re.search('לילה גוב|הכבש ה|גידי', it['t']) else by('גדלנו') if it.get('il') and re.search('אלברשטיין|הדודאים|הגבעטרון|איינשטיין|כספי|גלרון|רכטר|גאון|גרוניך|ברוזה', it['t']) else by('רוק ישראלי') if it.get('il') else by('ה-80') if 1960 < y < 1990 else by('ה-90') if 1990 <= y < 2000 else by('ה-2000') if 2000 <= y < 2009 else by('אגדות')
         r['items'].append({k: v for k, v in it.items() if k != 'il'})
     for r in rows: r['items'] = [i for i in r['items'] if i['id'] not in off]
     new = sorted([i for i in items if i['a'] >= lim and i['id'] not in have], key=lambda i: i['a'], reverse=True)[:20]

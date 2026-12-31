@@ -20,9 +20,9 @@ jobs:
     environment: { name: github-pages, url: '${{ steps.d.outputs.page_url }}' }
     steps:
       - uses: actions/checkout@v4
-        with: { ref: '${{ github.event.workflow_run.head_sha || github.sha }}' }
+        with: { ref: '${{ github.event.workflow_run.head_sha || github.sha }}', fetch-depth: 0 }
       - name: Build versioned app bundle
-        run: python3 tools/build_bundle.py "$(git log -1 --format=%ct)"
+        run: python3 tools/build_bundle.py "$(git log -1 --format=%ct -- www/app.js www/app.html www/style.css www/vendor VERSION CHANGELOG.md)"   # only a change in the app itself is a new version, not a longer list of concerts
       - name: Concerts, the list with what was found lately
         continue-on-error: true
         run: git fetch -q origin gigs-data && git show FETCH_HEAD:found.json > /tmp/found.json && python3 tools/gigs_daily.py merge /tmp/found.json www/gigs.json
