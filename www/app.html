@@ -29,6 +29,7 @@
       <button class="top-btn" data-action="guide"><span>☰</span><span>מדריך</span></button>
       <button class="top-btn tv-only" data-action="vod"><span>🎭</span><span>ספריית כאן</span></button>
       <button class="top-btn tv-only" data-action="jf"><span>🎞</span><span>VOD</span></button>
+      <button class="top-btn tv-only" data-action="gigs"><span>🎸</span><span>הופעות</span></button>
       <button class="top-btn" data-action="search"><span>🔎</span><span>חיפוש</span></button>
       <button class="top-btn edit-only" data-action="reset"><span>↺</span><span>איפוס סדר</span></button>
       <button class="top-btn icon-only" data-action="refresh" title="רענון" aria-label="רענון"><span>⟳</span><span>רענון</span></button>
@@ -108,6 +109,9 @@
     <div id="vod-eps" class="hidden"><div class="ve-top"><img id="ve-img" alt="" onerror="this.style.visibility='hidden'" onload="this.style.visibility=''"><div><h3 id="ve-title"></h3><p id="ve-desc"></p></div></div><div id="ve-list"></div></div>
     <button id="vod-back" type="button"><i>›</i><span class="vb-tv">חזרה לטלוויזיה</span><span class="vb-up">חזרה</span></button>
   </div>
+  <div id="gig" class="hidden"><div id="gig-f"></div><div id="gig-msg"></div>
+    <div id="gig-top"><button id="gig-x" type="button"><i>›</i>חזרה</button><b id="gig-t"></b><button id="gig-n" type="button">החלק הבא</button></div>
+    <div id="gig-b"><div id="gig-m"></div><div class="gb-l"><span id="gig-st">▶</span><div id="gig-bar"><i></i></div><span id="gig-time"></span></div><div class="gb-h">OK עצירה והמשך · ◀ ▶ הרצה · אדום מההתחלה · חזור לרשימה</div></div></div>
   <div id="jfs" class="hidden"><div class="jfs-box">
     <div class="jfs-top"><h2>חיבור ל-VOD</h2><button class="jfs-x" id="jfs-x">✕</button></div>
     <div id="jfs-link"><div id="jfs-lqr"></div><ol><li>סורקים עם מצלמת הטלפון</li><li>ממלאים בטלפון: שרת, שם משתמש וסיסמה</li><li>לוחצים "חיבור", והטלוויזיה נכנסת לבד</li></ol></div>

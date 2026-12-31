@@ -74,8 +74,11 @@ def videos(j):                                                   # every video o
         for k in x: walk(x[k])
     walk(j); return out
 def known(t):
-    if any(n in t for n in IL): return 'il'
-    return 'en' if any(re.search(r'(?<![\w])' + re.escape(n) + r'(?![a-z])', t, re.I) for n in EN) else ''
+    for n in IL:
+        if n in t: return 'il', 'אביב גפן' if n == 'נשף רוק' else 'קספר' if 'קספר' in n else n
+    for n in EN:
+        if re.search(r'(?<![\w])' + re.escape(n) + r'(?![a-z])', t, re.I): return 'en', n
+    return '', ''
 def plays(i):                                                    # True: there and allowed outside YouTube; False: gone; None: couldn't ask
     try: get('https://www.youtube.com/oembed?format=json&url=' + urllib.parse.quote('https://www.youtube.com/watch?v=' + i)); return True
     except urllib.error.HTTPError as e: return False if e.code in (400, 401, 403, 404) else None
@@ -87,7 +90,7 @@ def moves(i):                                                    # sound over a 
     return min(d(p[0], p[1]), d(p[1], p[2]), d(p[0], p[2])) > 4
 def tidy(t):
     t = re.sub(r'\s*[\[(](?:full[^\])]*|hd|4k|official[^\])]*|pro-?shot|hq)[\])]', '', t, flags=re.I)
-    t = re.sub(r'\s*[-–|:]*\s*(?:full (?:live )?(?:concert|show)(?: live)?|הופעה מלאה|ההופעה המלאה|המופע המלא|מופע מלא|מופע שלם|המופע השלם)\s*', ' | ', t, flags=re.I)
+    t = re.sub(r'\s*[-–|:]*\s*\(?(?:full (?:live )?(?:concert|show)(?: live)?|הופעה מלאה|ההופעה המלאה|המופע המלא|מופע מלא|מופע שלם|המופע השלם)\)?\s*', ' | ', t, flags=re.I)
     return re.sub(r'(?:\s*[|–-]\s*){2,}', ' | ', re.sub(r'\s+', ' ', t)).strip(' |-–:')[:80]
 def load(p, d):
     try: return json.load(open(p, encoding='utf-8'))
@@ -109,17 +112,18 @@ def find(path, limit=6):
         time.sleep(1)
     say('pages read:', ok, 'of', len(CHANNELS) + len(SEARCH), '| videos:', len(cand))
     if not ok: say('YouTube gave nothing today: the list stays as it is'); sys.exit(3)
-    added = 0; per = {}
+    added = 0; per = {}; did = set(); shows = [(known(i['t'] + ' ' + str(i['d']))[1], i['y'], i['min']) for i in have + items]
     for (i, t, m, _), who, name in cand:
         if added >= limit: break
         if i in ids or i in seen: continue
-        k = known(t); why = ''
+        k, art = known(t); art = art or name; why = ''; y = re.findall(r'(?<!\d)(19[6-9]\d|20[0-4]\d)(?!\d)', t); y = int(y[-1]) if y else 0
         if m < 45 or m > 260: why = 'length'
         elif NOT.search(t): why = 'words'
         elif not WHOLE.search(t) and not (who == 'all' and re.search(r'live (?:at|in|from)|rockpalast', t, re.I)): why = 'not whole'
         elif who != 'all' and not k: why = 'artist'
         elif key(tidy(t)) in titles: why = 'twice'
-        elif per.get(name, 0) >= (3 if first else 2): continue      # not everything from one place; the rest on other days
+        elif any(a == art and abs(m - n) < 13 and (not y or not z or y == z) for a, z, n in shows): why = 'the same concert'
+        elif art in did or per.get(name, 0) >= (3 if first else 2): continue      # not everything from one place; the rest on other days
         if not why:
             p = plays(i)
             if p is None: continue
@@ -131,8 +135,8 @@ def find(path, limit=6):
         if why:
             if why not in ('length',): seen.add(i)
             continue
-        y = re.findall(r'(?<!\d)(19[6-9]\d|20[0-4]\d)(?!\d)', t); it = {'id': i, 't': tidy(t), 'y': int(y[-1]) if y else 0, 'min': m, 'q': 0, 'd': name, 'a': TODAY, 'il': 1 if k == 'il' or re.search('[א-ת]', t) else 0}
-        items.append(it); ids.add(i); titles.add(key(it['t'])); per[name] = per.get(name, 0) + 1; added += 1; say('+', it['t'], '|', m, 'min |', name)
+        it = {'id': i, 't': tidy(t), 'y': y, 'min': m, 'q': 0, 'd': name, 'a': TODAY, 'il': 1 if k == 'il' or re.search('[א-ת]', t) else 0}
+        items.append(it); ids.add(i); titles.add(key(it['t'])); per[name] = per.get(name, 0) + 1; added += 1; did.add(art); shows.append((art, y, m)); say('+', it['t'], '|', m, 'min |', name)
     n = 0
     for i in sorted(ids):                                         # still there? two days in a row without it, and the card is hidden until it is back
         p = plays(i)

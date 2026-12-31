@@ -1274,3 +1274,31 @@ body.fpmini #fp-track{height:30px}body.fpmini .fp-line{top:12px}body.fpmini #fp-
 body.fpmini .fp-times{font-size:12px;margin-top:-6px}
 body.fpmini.fp-on #tsbar{display:none}
 @media (max-width:350px){body.fpmini .fp-times{display:none}body.fpmini #fp .fp-mid button{width:38px;height:38px}body.fpmini #fp #fp-pp{width:44px;height:44px}}
+
+/* concerts: YouTube's own player. The app's line never lies over the picture: the picture makes room for it */
+#gig{position:fixed;top:0;right:0;bottom:0;left:0;z-index:60;background:#000;direction:rtl;overflow:hidden}
+#gig.hidden{display:none}
+#gig-f{position:absolute;top:0;right:0;bottom:0;left:0;transform-origin:50% 0}
+#gig-f iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:0;pointer-events:none}
+#gig.bar #gig-f{transform:scale(.84)}
+#gig-b{position:absolute;right:0;left:0;bottom:0;height:16%;padding:14px 80px 0;box-sizing:border-box;background:#0d0609;opacity:0}
+#gig.bar #gig-b{opacity:1}
+#gig-m{font-size:24px;color:#f3e4d6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gb-l{display:flex;align-items:center;direction:ltr;margin:12px 0 10px;font-size:24px}
+#gig-st{width:44px;color:#e8b07a}#gig-time{margin-left:22px;font-variant-numeric:tabular-nums}
+#gig-bar{flex:1;height:8px;border-radius:4px;background:rgba(255,255,255,.16);overflow:hidden}
+#gig-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#c2335f,#e8b07a)}
+.gb-h{font-size:18px;color:rgba(255,255,255,.6)}
+#gig-top{display:none}
+#gig-msg{position:absolute;top:42%;right:0;left:0;text-align:center;font-size:32px;color:#f3e4d6;pointer-events:none;display:none}
+#gig.load #gig-msg,#gig.msg #gig-msg{display:block}
+#gig.msg #gig-msg{top:auto;bottom:16%;background:#0d0609;padding:14px 0}
+body.gig-on #vod{visibility:hidden}
+html.touch #gig-b,html.touch #gig-msg{display:none}
+html.touch #gig-top{display:flex;align-items:center;position:absolute;z-index:2;top:0;right:0;left:0;height:calc(56px + env(safe-area-inset-top));padding:env(safe-area-inset-top) calc(10px + env(safe-area-inset-right)) 0 calc(10px + env(safe-area-inset-left));box-sizing:border-box;background:#0d0609}
+html.touch #gig-f{top:calc(56px + env(safe-area-inset-top));bottom:env(safe-area-inset-bottom)}
+html.touch #gig-f iframe{pointer-events:auto}
+#gig-top button{height:44px;padding:0 16px;border-radius:22px;border:0;background:rgba(255,255,255,.1);color:#fff;font:inherit;font-size:16px;flex:none}
+#gig-top button.hidden{display:none}#gig-x i{font-style:normal;font-size:22px;margin-left:6px}
+#gig-t{flex:1;margin:0 12px;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#vod.gigs #vod-tabs{padding-right:28px}

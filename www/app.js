@@ -2366,6 +2366,7 @@
     if (a === 'tv' || a === 'radio') { switchMedia(a); return; }
     if (a === 'guide') { openGuide(); return; }
     if (a === 'vod') { openVod('kan'); return; }
+    if (a === 'gigs') { openVod('gigs'); return; }
     if (a === 'search') { openVod('all'); vodR = -1; $('vod-q').focus(); return; }
     if (a === 'report') { reportShow(); return; }
     if (a === 'jf') { if (jf) openVod('jf'); else jfSetup(); return; }
@@ -2410,6 +2411,7 @@
     if (repOn) { reportHide(); return true; }
     if (remNow) { remClose(); return true; }
     if (coverWait) { closeCover(coverWait); return true; }
+    if (gig) { gigStop(); return true; }
     if (tvPk) { var tpm = tvPk; tvPickClose(); tvResume(tpm); return true; }
     if (vodAsk) { askClose(); return true; }
     if (lang) { lang = null; langPaint(); return true; }
@@ -2464,6 +2466,7 @@
     if (k === 461) k = K.BACK_ESC;                                   // LG webOS back key
     if (coverWait) { e.preventDefault(); if (!e.repeat) coverKey(k); return; }
     if ((repOn || remNow || skipSeg) && plusKey(k, e)) { e.preventDefault(); lastInput = Date.now(); return; }
+    if (gig) { e.preventDefault(); lastInput = Date.now(); gigKey(k, e.repeat); return; }
     if (lang) { e.preventDefault(); if (!e.repeat || k !== K.ENTER) langKey(k); return; }
     if (apkAsk) { e.preventDefault(); if (k === K.ENTER && !e.repeat) apkClose(true); else if (k === K.BACK_TIZEN || k === K.BACK_ESC || k === K.BACKSPACE) apkClose(false); return; }
     if (k === 33) k = K.CH_UP;                                       // CH+ / CH- arrive as PageUp / PageDown on LG remotes and keyboards
@@ -3617,12 +3620,13 @@
     if (src !== vodSrc) { vodSrc = src; vodGen++; vodBase = []; vodRows = []; vodQ = ''; vodR = 0; vodC = 0; $('vod-q').value = ''; }
     clearTimeout(previewT);
     mode = 'vod'; vodLevel = 0; vodTop = 0;
-    $('vod').classList.toggle('jf', src === 'jf');
-$('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' · ' + jf.sn : '') : src === 'all' ? '🔎 חיפוש' : '🎭 ספריית כאן');
+    $('vod').classList.toggle('jf', src === 'jf'); $('vod').classList.toggle('gigs', src === 'gigs');
+$('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' · ' + jf.sn : '') : src === 'all' ? '🔎 חיפוש' : src === 'gigs' ? '🎸 הופעות' : '🎭 ספריית כאן');
     $('vod-q').placeholder = src === 'jf' ? 'חיפוש: סרט, סדרה, פרק…' : 'חיפוש: אמן, הצגה, תוכנית…';
     $('vod-foot').textContent = src === 'jf' ? 'מהשרת שלך · OK צפייה · ▲ חיפוש והגדרות · חזור יציאה' : 'מהארכיון והספרייה החינמיים של כאן · OK צפייה · ▲ חיפוש · חזור יציאה';
     vodShow(true); $('vod-eps').classList.add('hidden');
     if (src === 'jf') { jfOpen(); return; }
+    if (src === 'gigs') { gigsOpen(); return; }
     if (src === 'all') { $('vod-q').placeholder = 'ערוץ, תוכנית, סרט, שחקן…'; $('vod-foot').textContent = 'מחפש יחד בערוצים, בלוח השידורים, בסרטים ובספריית כאן · OK צפייה או תזכורת · חזור יציאה'; if (!kanIdx) loadKanIndex(function () {}); if (vodQ) renderVod(); else { vodRows = []; vodR = -1; micF = false; renderVod(); $('vod-rows').innerHTML = '<div class="ve-msg">מה מחפשים?</div>'; } return; }
     if (vodBase.length) { renderVod(); return; }
     $('vod-rows').innerHTML = '<div class="ve-msg">טוען את הספרייה של כאן…</div>';
@@ -3654,6 +3658,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
         });
       });
       if (vodSrc === 'jf') { jfSearch(vodQ); return; }
+      if (vodSrc === 'gigs') { vodRows = [{ k: 'q', title: hits.length ? '🔎 "' + vodQ + '"' : '🔎 לא נמצא "' + vodQ + '"', items: hits }].concat(vodBase); vodR = 0; vodC = 0; renderVod(); return; }
       var epHits = searchEpisodes(words);
       var res = [{ k: 'q', title: hits.length || epHits.length ? '🔎 תוכניות: "' + vodQ + '"' : (kanIdx ? '🔎 לא נמצא "' + vodQ + '" — נסו מילה אחרת' : '🔎 מחפש…'), items: hits }];
       if (epHits.length) res.push({ k: 'qe', title: '🎬 פרקים: "' + vodQ + '"', items: epHits });
@@ -3688,12 +3693,12 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
   var vodSince = 0;
   function vodShow(on) { if (on && !document.body.classList.contains('vod-open')) vodSince = Date.now(); if (!on) trailerStop(); $('vod').classList.toggle('hidden', !on); document.body.classList.toggle('vod-open', !!on); }
   function renderVod() {
-    var jfm = vodSrc === 'jf';
-    var q = $('vod-q'); q.parentNode.classList.toggle('f', vodR < 0 && !(micF && vodSrc === 'all') && vodTop === (jfm ? JF_TABS.length : 0) && !isTouch);
+    var jfm = vodSrc === 'jf', T = tabsNow();
+    var q = $('vod-q'); q.parentNode.classList.toggle('f', vodR < 0 && !(micF && vodSrc === 'all') && vodTop === T.length && !isTouch);
     micPaint();
     $('vod-set').classList.toggle('f', vodR < 0 && vodTop === JF_TABS.length + 1 && jfm && !isTouch);
-    $('vod-tabs').innerHTML = jfm ? JF_TABS.map(function (t, i) {
-      if (jfTabsData && t[0] !== 'home' && !(jfTabsData[t[0]] || []).length) return '';
+    $('vod-tabs').innerHTML = T.length ? T.map(function (t, i) {
+      if (jfTabsData && t[0] !== T[0][0] && !(jfTabsData[t[0]] || []).length) return '';
       return '<div class="vt-tab' + (t[0] === vodTab ? ' on' : '') + (vodR < 0 && vodTop === i && !isTouch ? ' f' : '') + '" data-tab="' + t[0] + '">' + icTitle(t[1]) + '</div>';
     }).join('') : '';
     var html = '', first = isTouch ? 0 : vodSrc === 'jf' ? Math.max(0, vodR) : Math.max(0, Math.min(Math.max(vodR, 0), vodRows.length - 2));
@@ -3713,8 +3718,10 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
   }
   // the library in sections: home (a bit of everything), films, series, kids — each with its own rows
   var JF_TABS = [['home', '🏠 בית'], ['movies', '🎬 סרטים'], ['series', '📺 סדרות'], ['kids', '🧸 ילדים'], ['il', '🇮🇱 ישראלי']];
+  var GIG_TABS = [['all', 'הכול'], ['new', 'מה חדש'], ['il', 'ישראלי'], ['world', 'עולמי'], ['aid', 'לייב אייד']];
   var vodTab = 'home', jfTabsData = null;
-  function jfTabIdx() { for (var i = 0; i < JF_TABS.length; i++) if (JF_TABS[i][0] === vodTab) return i; return 0; }
+  function tabsNow() { return vodSrc === 'jf' ? JF_TABS : vodSrc === 'gigs' ? GIG_TABS : []; }
+  function jfTabIdx() { var T = tabsNow(); for (var i = 0; i < T.length; i++) if (T[i][0] === vodTab) return i; return 0; }
   function jfTab(t) {
     if (t === vodTab && vodRows.length) return;
     vodTab = t; vodR = Math.min(vodR, -1); vodC = 0;
@@ -3784,11 +3791,11 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
     if (vodR < 0) {
       if (vodSrc === 'all' && (k === K.LEFT || k === K.RIGHT)) { micF = k === K.LEFT && micCan(); renderVod(); return; }
       if (k === K.DOWN && vodRows.length) { vodR = 0; vodC = 0; }
-      else if (vodSrc === 'jf' && (k === K.LEFT || k === K.RIGHT)) {                 // RTL, from the right: tabs · search · settings
-        var d = k === K.LEFT ? 1 : -1, nt = vodTop + d;
-        while (nt > 0 && nt < JF_TABS.length && jfTabsData && !(jfTabsData[JF_TABS[nt][0]] || []).length) nt += d;
-        vodTop = Math.max(0, Math.min(JF_TABS.length + 1, nt));
-        if (vodTop < JF_TABS.length) jfTab(JF_TABS[vodTop][0]);
+      else if (tabsNow().length && (k === K.LEFT || k === K.RIGHT)) {                 // RTL, from the right: tabs · search · settings
+        var T = tabsNow(), d = k === K.LEFT ? 1 : -1, nt = vodTop + d;
+        while (nt > 0 && nt < T.length && jfTabsData && !(jfTabsData[T[nt][0]] || []).length) nt += d;
+        vodTop = Math.max(0, Math.min(T.length + (vodSrc === 'jf' ? 1 : 0), nt));
+        if (vodTop < T.length) jfTab(T[vodTop][0]);
       }
       renderVod(); return;
     }
@@ -3797,14 +3804,14 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
     if (k === K.LEFT) vodC = Math.min(n - 1, vodC + 1);          // RTL: left = next
     else if (k === K.RIGHT) vodC = Math.max(0, vodC - 1);
     else if (k === K.DOWN) { vodR = Math.min(vodRows.length - 1, vodR + 1); vodC = Math.min(vodC, Math.max(0, vodRows[vodR].items.length - 1)); }
-    else if (k === K.UP) { if (vodR === 0) { vodR = -1; if (vodSrc === 'jf') vodTop = jfTabIdx(); } else { vodR--; vodC = Math.min(vodC, Math.max(0, vodRows[vodR].items.length - 1)); } }
+    else if (k === K.UP) { if (vodR === 0) { vodR = -1; if (tabsNow().length) vodTop = jfTabIdx(); } else { vodR--; vodC = Math.min(vodC, Math.max(0, vodRows[vodR].items.length - 1)); } }
     renderVod();
   }
   function vodOK() {
     if (vodLevel === 1 && jfEpsMode() && vodEF === 1) { vodEF = 0; renderEps(); return; }
     if (vodLevel === 1) { playEpisode(vodEps[vodE]); return; }
     if (vodR < 0 && vodSrc === 'jf' && vodTop === JF_TABS.length + 1) { jfSetup(); return; }
-    if (vodR < 0 && vodSrc === 'jf' && vodTop < JF_TABS.length) { if (vodQ || JF_TABS[vodTop][0] === 'home') { jfTabPress(JF_TABS[vodTop][0]); return; } if (vodRows.length) { vodR = 0; vodC = 0; } renderVod(); return; }
+    if (vodR < 0 && vodTop < tabsNow().length) { var tk = tabsNow()[vodTop][0]; if (vodQ || tk === 'home') { jfTabPress(tk); return; } if (vodRows.length) { vodR = 0; vodC = 0; } renderVod(); return; }
     if (vodR < 0 && micF && vodSrc === 'all') { micGo(); return; }
     if (vodR < 0) { var q = $('vod-q'); q.focus(); try { q.click(); } catch (e) {} return; }      // the TV shows its keyboard
     var it = vodRows[vodR] && vodRows[vodR].items[vodC]; if (!it) return;
@@ -3999,6 +4006,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
     if (v === 2) { jfPend = { id: vodAsk.ch.jfId, name: vodAsk.ch.name, at: vodAsk.p.t }; tvPick(); return; }
     var a = vodAsk, fromStart = (v === undefined ? a.f : v) === 1; askClose();
     if (fromStart) { var m = vodPos(); delete m[a.ch.key]; save('tv.vodpos', m); }
+    if (a.ch.gig) { gigStart(a.ch.gig, fromStart ? 0 : a.p.t); return; }
     startEpisode(a.ch, fromStart ? 0 : a.p.t);
   }
   ['vod-back', 'jl-back'].forEach(function (id) { $(id).addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); window.tvBack(); }); });
@@ -4042,7 +4050,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
   $('vod').addEventListener('click', function (e) {
     var vc = e.target.closest && e.target.closest('.vc'), ve = e.target.closest && e.target.closest('.ve-it');
     var tb = e.target.closest && e.target.closest('.vt-tab[data-tab]');
-    if (tb && vodSrc === 'jf') { jfTabPress(tb.getAttribute('data-tab')); return; }          // by finger or mouse
+    if (tb && tabsNow().length) { jfTabPress(tb.getAttribute('data-tab')); return; }          // by finger or mouse
     if (vc) { vodR = +vc.getAttribute('data-r'); vodC = +vc.getAttribute('data-c'); vodOK(); }
     else if (ve) { vodE = +ve.getAttribute('data-i'); renderEps(); playEpisode(vodEps[vodE]); }
     else if (e.target.closest && e.target.closest('.je-tab[data-s]')) {
@@ -5335,6 +5343,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
     search: '<circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/>', home: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>', series: '<rect x="3" y="8" width="18" height="12" rx="2"/><path d="M6 5h12M8 2.500h8"/>',
     kids: '<circle cx="12" cy="12" r="8.500"/><path d="M9 10h.01M15 10h.01M8.500 14q3.500 3 7 0"/>', star: '<path d="M12 3.500l2.600 5.500 6 .7-4.400 4.100 1.200 5.900L12 16.800l-5.400 2.900 1.200-5.900L3.400 9.700l6-.7z"/>',
     play: '<path d="M7 4.500l12 7.500-12 7.500z"/>', next: '<path d="M5 5l9 7-9 7zM18 5v14"/>', note: '<path d="M9 18V5l11-2v13"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="17.500" cy="16" r="2.500"/>',
+    gig: '<circle cx="8.500" cy="15.500" r="5"/><circle cx="8.500" cy="15.500" r="1.300"/><path d="M12.200 12L19 5M17.500 3.500l3 3"/>',
     doc: '<rect x="3" y="7" width="12" height="11" rx="2"/><path d="M15 11l6-3v9l-6-3z"/>', mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21"/>',
     spark: '<path d="M12 3l1.800 6.200L20 11l-6.200 1.800L12 19l-1.800-6.200L4 11l6.200-1.800z"/>', globe: '<circle cx="12" cy="12" r="8.500"/><path d="M3.500 12h17M12 3.500q5 8.500 0 17M12 3.500q-5 8.500 0 17"/>',
     cup: '<path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4q0 4 3.500 4.500M17 6h3q0 4-3.500 4.500M12 14v4M8.500 20h7"/>', news: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h5v4H7zM15 9h3M15 12h3M7 16h11"/>',
@@ -5343,7 +5352,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
     back: '<path d="M5 5v14M19 5l-9 7 9 7z"/>', bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>', help: '<circle cx="12" cy="12" r="8.500"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.8.400-1 .9-1 1.700M12 16.500h.01"/>', flag: '<path d="M5 21V4h14l-3 4.500 3 4.500H5"/>'
   };
   function ic(n) { return IC[n] ? '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + IC[n] + '</svg>' : ''; }
-  var EMO = [['📺', 'tv'], ['📻', 'radio'], ['☰', 'guide'], ['🎭', 'masks'], ['🎞️', 'film'], ['🎞', 'film'], ['🎬', 'film'], ['⟳', 'refresh'], ['🔎', 'search'], ['🏠', 'home'], ['🇮🇱', 'flag'], ['🧸', 'kids'], ['🎵', 'note'], ['🎶', 'note'], ['🎤', 'mic'],
+  var EMO = [['📺', 'tv'], ['📻', 'radio'], ['☰', 'guide'], ['🎭', 'masks'], ['🎞️', 'film'], ['🎞', 'film'], ['🎬', 'film'], ['⟳', 'refresh'], ['🔎', 'search'], ['🏠', 'home'], ['🇮🇱', 'flag'], ['🧸', 'kids'], ['🎵', 'note'], ['🎶', 'note'], ['🎤', 'mic'], ['🎸', 'gig'],
     ['🎙', 'mic'], ['😂', 'kids'], ['🆕', 'spark'], ['✨', 'spark'], ['🌍', 'globe'], ['🏆', 'cup'], ['📰', 'news'], ['⚽', 'ball'], ['📼', 'box'], ['🗄', 'box'], ['📁', 'box'], ['⏯', 'play'], ['⏭', 'next'], ['★', 'star'], ['⭐', 'star'], ['⚙', 'gear'], ['🔊', 'radio'], ['💬', 'news'], ['🍿', 'film']];
   // a title that begins with an emoji: the drawn icon in its place; an emoji we have no drawing for is simply dropped
   function icTitle(t) {
@@ -5409,9 +5418,114 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
   }, 5000);
   $('remind').addEventListener('click', function () { if (remNow) remGo(); });
 
+  // ---------- concerts: whole shows from YouTube, in YouTube's own player (a small page of ours on the site: g.html) ----------
+  // the list is a file on the site, filled again every day by a job on GitHub: a new concert appears without a new version
+  var gigRows = null, gig = null;
+  function gigItem(x) {
+    var h = Math.floor(x.min / 60), m = x.min % 60, len = h ? (h === 1 ? 'שעה' : h === 2 ? 'שעתיים' : h + ' שעות') + (m ? ' ו-' + m + ' דק׳' : '') : m + ' דק׳', p = vodPos()['yt:' + x.id];
+    var it = { t: x.t, d: x.d || '', m: [x.y || '', len, x.q >= 2160 ? '4K' : x.q >= 720 ? 'HD' : x.q && x.q < 480 ? 'איכות נמוכה' : ''].filter(Boolean).join(' · '), when: x.y ? String(x.y) : '', img: 'https://i.ytimg.com/vi/' + x.id + '/mqdefault.jpg',
+      bg: 'https://i.ytimg.com/vi/' + x.id + '/hqdefault.jpg', href: 'yt:' + x.id, yt: x.id, s: x.s || '', pct: p && p.d ? Math.round(p.t / p.d * 100) : 0 };
+    it.go = function () { gigPlay(it); };
+    return it;
+  }
+  function gigsLoad(cb) {
+    var use = function (txt) { try { var g = JSON.parse(txt); if (g.rows && g.rows.length) { gigRows = g.rows.map(function (r) { return { k: r.k || '', title: r.title, items: r.items.map(gigItem) }; }); return true; } } catch (e) {} return false; };
+    var c = load('tv.gigs', null), had = !!(c && c.t && use(c.t)); if (had) cb(gigRows);
+    fetchText(UPDATE_BASE + 'gigs.json?t=' + Math.floor(Date.now() / 6e5)).then(function (t) { if (had && c.t === t) return; if (use(t)) { save('tv.gigs', { t: t }); cb(gigRows); } }).catch(function () { if (!had) cb([]); });
+  }
+  function gigsTabs() {
+    var pos = vodPos(), seen = {}, go = [], T = { all: [], 'new': [], il: [], world: [], aid: [] };
+    gigRows.forEach(function (r) { r.items.forEach(function (it) { var p = pos[it.href]; it.pct = p && p.d ? Math.round(p.t / p.d * 100) : 0; if (p && !seen[it.href]) { seen[it.href] = 1; it.at = p.at || 0; go.push(it); } }); });
+    go.sort(function (a, b) { return b.at - a.at; });
+    gigRows.forEach(function (r) { T.all.push(r); (r.k === 'new' ? T['new'] : /לייב אייד/.test(r.title) ? T.aid : /ישראל|נשף|משותפים/.test(r.title) ? T.il : T.world).push(r); });
+    if (go.length) T.all.unshift({ k: 'go', title: '▶ להמשיך לצפות', items: go.slice(0, 20) });
+    return T;
+  }
+  function gigsOpen() {
+    vodTab = 'all'; vodR = 0; vodC = 0; vodQ = ''; $('vod-q').value = ''; $('vod-q').placeholder = 'חיפוש: אמן, הופעה…'; $('vod-foot').textContent = 'הופעות מלאות מ-YouTube · OK צפייה · ▲ לשוניות וחיפוש · חזור יציאה';
+    $('vod-rows').innerHTML = '<div class="ve-msg">טוען הופעות…</div>'; var gen = ++vodGen;
+    gigsLoad(function (rs) {
+      if (gen !== vodGen || mode !== 'vod' || vodSrc !== 'gigs') return;
+      if (!rs.length) { $('vod-rows').innerHTML = '<div class="ve-msg">לא הצלחתי לטעון את ההופעות. נסו שוב בעוד רגע.</div>'; return; }
+      gigsFill();
+    });
+  }
+  function gigsFill() { jfTabsData = gigsTabs(); vodBase = jfTabsData[vodTab] || []; if (!vodQ) vodRows = vodBase; if (vodR >= vodRows.length) { vodR = 0; vodC = 0; } if (!gig) renderVod(); }
+  function gigPlay(it) {
+    var p = vodPos()[it.href];
+    if (p && p.t > 60) { askResume({ key: it.href, name: it.t, gig: it }, p); return; }
+    gigStart(it, 0);
+  }
+  function gigStart(it, at) {
+    gigDrop(); trailerStop(); if (current || hls) stopPlayback();             // one picture decoder on a TV
+    clearTimeout(previewT);
+    var f = document.createElement('iframe'), x = gig = { it: it, f: f, t: at, d: 0, st: -1, to: null };
+    f.setAttribute('allow', 'autoplay; encrypted-media; fullscreen; picture-in-picture'); f.setAttribute('allowfullscreen', ''); f.tabIndex = -1;
+    f.src = UPDATE_BASE + 'g.html#' + it.yt + ',' + Math.floor(at) + ',' + (isTouch ? 1 : 0);
+    $('gig-f').innerHTML = ''; $('gig-f').appendChild(f); $('gig-t').textContent = it.t; $('gig-m').textContent = [it.m, it.d].filter(Boolean).join(' · ');
+    $('gig-msg').textContent = isTouch ? '' : 'פותח את ההופעה…'; $('gig').className = 'load'; document.body.classList.add('gig-on'); gigPaint(); gigShow(); dlog('gig ' + it.yt);
+    x.wt = setTimeout(function () { if (gig === x && x.st !== 1 && !isTouch) gigFail(x, 'הנגן של YouTube לא נפתח במסך הזה. נסו שוב, או הופעה אחרת'); }, 30000);
+  }
+  function gigTell(o) { if (gig) try { gig.f.contentWindow.postMessage(o, '*'); } catch (e) {} }
+  function gigSave(x) {
+    if (!x || !(x.d > 0)) return; var m = vodPos(), k = x.it.href;
+    if (x.t < 60 || x.t > x.d - 60) delete m[k]; else m[k] = { t: Math.floor(x.t), d: Math.floor(x.d), at: Date.now() };
+    save('tv.vodpos', m);
+  }
+  function gigDrop() { var x = gig; if (!x) return; gigSave(x); gig = null; clearTimeout(x.wt); clearTimeout(x.sk); clearTimeout(x.hd); try { x.f.src = 'about:blank'; } catch (e) {} $('gig-f').innerHTML = ''; }
+  function gigStop() {
+    gigDrop(); $('gig').className = 'hidden'; document.body.classList.remove('gig-on'); try { window.focus(); } catch (e) {}
+    if (mode === 'vod' && vodSrc === 'gigs' && gigRows) { gigsKeep(); } else if (mode === 'vod') renderVod();
+  }
+  function gigsKeep() {                                                    // back on the same card, though "carry on watching" may have come in above it
+    var it = vodRows[vodR] && vodRows[vodR].items[vodC], k = vodRows[vodR] && vodRows[vodR].title; gigsFill();
+    if (it) for (var r = 0; r < vodRows.length; r++) if (vodRows[r].title === k && vodRows[r].items.indexOf(it) >= 0) { vodR = r; vodC = vodRows[r].items.indexOf(it); }
+    renderVod();
+  }
+  function gigFail(x, msg) { if (gig !== x) return; dlog('gig failed: ' + msg); gigStop(); toast(msg); }
+  function gigNext(x) {                                                    // Live Aid and the like: the next part by itself
+    var L = null; if (x.it.s) gigRows && gigRows.forEach(function (r) { var S = r.items.filter(function (i) { return i.s === x.it.s; }), n = S.map(function (i) { return i.yt; }).indexOf(x.it.yt); if (n >= 0 && S[n + 1]) L = S[n + 1]; });
+    return L;
+  }
+  function gigPaint() {
+    var x = gig; if (!x) return; var t = x.to == null ? x.t : x.to;
+    $('gig-bar').firstChild.style.width = (x.d ? Math.min(100, t / x.d * 100) : 0) + '%'; $('gig-time').textContent = fmtClock(t) + (x.d ? ' / ' + fmtClock(x.d) : '');
+    $('gig-st').textContent = x.st === 2 ? '❚❚' : '▶'; $('gig-n').classList.toggle('hidden', !gigNext(x));
+  }
+  function gigShow() { var x = gig; if (!x || isTouch) return; $('gig').classList.add('bar'); clearTimeout(x.hd); x.hd = setTimeout(function () { if (gig === x && x.st === 1 && x.to == null) $('gig').classList.remove('bar'); }, 4500); }
+  function gigKey(k, rep) {
+    var x = gig; if (k === K.BACK_TIZEN || k === K.BACK_ESC || k === K.BACKSPACE || k === 413) { if (!rep) gigStop(); return; }
+    var side = k === K.LEFT || k === K.REW ? -1 : k === K.RIGHT || k === K.FF ? 1 : 0;       // like the films: ◀ back, ▶ forward
+    if (x.muted && k === K.ENTER) { x.muted = false; gigTell({ g: 'sound' }); $('gig-msg').textContent = ''; $('gig').classList.remove('msg'); return; }
+    if (side && x.d) {
+      x.n = Date.now() - (x.la || 0) < 700 ? (x.n || 0) + 1 : 0; x.la = Date.now();
+      x.to = Math.max(0, Math.min(x.d - 5, (x.to == null ? x.t : x.to) + side * (x.n > 12 ? 120 : x.n > 5 ? 60 : 10)));
+      clearTimeout(x.sk); x.sk = setTimeout(function () { if (gig !== x) return; x.t = x.to; x.to = null; gigTell({ g: 'to', t: x.t }); gigShow(); }, 600);
+    } else if ((k === K.ENTER || k === K.PLAY_PAUSE || k === K.PLAY || k === K.PAUSE) && !rep) { x.st = x.st === 2 ? 1 : 2; gigTell({ g: x.st === 2 ? 'pause' : 'play' }); }
+    else if (k === K.RED) { x.t = 0; gigTell({ g: 'to', t: 0 }); }
+    else if ((k === K.CH_UP || k === K.BLUE) && !rep) { var nx = gigNext(x); if (nx) { gigStart(nx, 0); return; } }
+    gigPaint(); gigShow();
+  }
+  window.addEventListener('message', function (e) {
+    var x = gig, d = e.data; if (!x || e.source !== x.f.contentWindow || !d || typeof d !== 'object') return;
+    if (d.g === 't') {
+      var was = x.st; x.t = d.t || x.t; x.d = d.d || x.d; x.st = d.st;
+      if (d.st === 1 && was !== 1) { $('gig').classList.remove('load'); if (!x.muted) $('gig-msg').textContent = ''; clearTimeout(x.wt); gigShow(); }
+      if (Date.now() - (x.sv || 0) > 15000) { x.sv = Date.now(); gigSave(x); }
+      gigPaint();
+    } else if (d.g === 'muted') { x.muted = true; $('gig').classList.add('msg'); $('gig-msg').textContent = 'OK להפעלת הקול'; }
+    else if (d.g === 'end') { x.t = x.d; var n = gigNext(x); if (n) gigStart(n, 0); else gigStop(); }
+    else if (d.g === 'err') gigFail(x, d.c === 100 || d.c === 101 || d.c === 150 ? 'ההופעה הזאת לא זמינה כרגע ב-YouTube' : 'YouTube לא הצליח לנגן (שגיאה ' + (d.c || '') + ')');
+  });
+  window.addEventListener('blur', function () { if (gig && !isTouch) setTimeout(function () { try { window.focus(); } catch (e) {} }, 50); });       // the remote's keys stay with the app
+  $('gig-x').addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); gigStop(); });
+  $('gig-n').addEventListener('click', function (e) { e.preventDefault(); var n = gig && gigNext(gig); if (n) gigStart(n, 0); });
+  window.addEventListener('pagehide', function () { gigSave(gig); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden && gig) { gigSave(gig); if (!isTouch) gigTell({ g: 'pause' }); } });
+
   // ---------- one search for everything: channels, the guide, films and series, Kan's library ----------
   function searchAll(q) {
-    var gen = ++vodGen, words = q.toLowerCase().split(/\s+/), now = Date.now(), R = { ch: [], tv: [], jf: [], who: [], kan: [] };
+    var gen = ++vodGen, words = q.toLowerCase().split(/\s+/), now = Date.now(), R = { ch: [], tv: [], jf: [], who: [], gigs: [], kan: [] };
     var hit = function (t) { t = String(t || '').toLowerCase(); return words.every(function (w) { return t.indexOf(w) >= 0; }); };
     var go = function (ch) { return function () { mode = 'browse'; vodShow(false); enterPlayer(ch, all); }; };
     all.forEach(function (ch) {
@@ -5432,12 +5546,13 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
     var wait = (jf ? 1 : 0) + (kanIdx ? 0 : 1);
     var draw = function (first) {
       if (gen !== vodGen || vodQ !== q || vodSrc !== 'all') return;
-      vodRows = [['ch', '📺 ערוצים'], ['tv', '☰ בלוח השידורים'], ['jf', '🎬 סרטים וסדרות'], ['who', '🎬 בהשתתפות'], ['kan', '🎭 ספריית כאן']].filter(function (x) { return R[x[0]].length; }).map(function (x) { return { k: x[0], title: x[1], items: R[x[0]] }; });
+      vodRows = [['ch', '📺 ערוצים'], ['tv', '☰ בלוח השידורים'], ['jf', '🎬 סרטים וסדרות'], ['who', '🎬 בהשתתפות'], ['gigs', '🎸 הופעות'], ['kan', '🎭 ספריית כאן']].filter(function (x) { return R[x[0]].length; }).map(function (x) { return { k: x[0], title: x[1], items: R[x[0]] }; });
       if (!vodRows.length) vodRows = [{ k: 'q', title: wait > 0 ? 'מחפש "' + q + '"…' : 'לא נמצא "' + q + '"', items: [] }];
       if (first) { vodR = 0; vodC = 0; } else if (vodR >= vodRows.length) vodR = 0;
       if (mode === 'vod' && vodLevel === 0) renderVod();
     };
     kan(); draw(true);
+    gigsLoad(function (rs) { var sn = {}; R.gigs = []; rs.forEach(function (r) { r.items.forEach(function (it) { if (!sn[it.href] && hit(it.t + ' ' + it.d)) { sn[it.href] = 1; R.gigs.push(it); } }); }); if (R.gigs.length) draw(); });
     if (!kanIdx) loadKanIndex(function () { wait--; kan(); draw(); });
     if (jf) jfReq('GET', '/Persons?searchTerm=' + encodeURIComponent(q) + '&Limit=3&UserId=' + jf.u).then(function (r) {       // films with this actor or director
       var ids = (r.Items || []).map(function (x) { return x.Id; }); if (!ids.length) return;

@@ -1,0 +1,12 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="strict-origin-when-cross-origin"><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p,iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:0}</style></head><body><div id="p"></div><script>
+// a concert in YouTube's own player. #video,start second,1 = touch (YouTube's own buttons). Talks only to the page that opened it.
+var a=location.hash.slice(1).split(','),id=/^[\w-]{11}$/.test(a[0])?a[0]:'',at=+a[1]||0,touch=a[2]==='1',P=null,on=false,mt=false,say=function(o){if(parent!==window)parent.postMessage(o,'*')};
+function st(){if(!P||!P.getPlayerState)return;say({g:'t',t:P.getCurrentTime()||0,d:P.getDuration()||0,st:P.getPlayerState()})}
+function onYouTubeIframeAPIReady(){P=new YT.Player('p',{videoId:id,playerVars:{autoplay:1,start:Math.floor(at),controls:touch?1:0,rel:0,playsinline:1,disablekb:1,fs:touch?1:0,iv_load_policy:3,hl:'he'},events:{
+onReady:function(e){e.target.playVideo();if(!touch)setTimeout(function(){if(!on){mt=true;P.mute();P.playVideo()}},5000)},
+onStateChange:function(e){if(e.data===1){if(!on){on=true;if(mt)setTimeout(function(){P.unMute();setTimeout(function(){if(P.getPlayerState()===2||P.isMuted()){P.mute();P.playVideo();say({g:'muted'})}},900)},700)}}if(e.data===0)say({g:'end'});else st()},
+onError:function(e){say({g:'err',c:e.data})}}})}
+addEventListener('message',function(e){var d=e.data;if(e.source!==parent||!d||!P||!P.playVideo)return;if(d.g==='pause')P.pauseVideo();else if(d.g==='play')P.playVideo();else if(d.g==='to')P.seekTo(+d.t||0,true);else if(d.g==='sound'){P.unMute();P.setVolume(100);P.playVideo()}st()});
+setInterval(st,1000);
+if(id){var s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';s.onerror=function(){say({g:'err',c:0})};document.body.appendChild(s)}else say({g:'err',c:2})
+</script></body></html>
