@@ -23,6 +23,9 @@ jobs:
         with: { ref: '${{ github.event.workflow_run.head_sha || github.sha }}' }
       - name: Build versioned app bundle
         run: python3 tools/build_bundle.py "$(git log -1 --format=%ct)"
+      - name: Concerts, the list with what was found lately
+        continue-on-error: true
+        run: git fetch -q origin gigs-data && git show FETCH_HEAD:found.json > /tmp/found.json && python3 tools/gigs_daily.py merge /tmp/found.json www/gigs.json
       - name: TiviMate list matched to the free Israel guide
         continue-on-error: true
         timeout-minutes: 5
