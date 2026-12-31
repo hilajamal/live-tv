@@ -43,7 +43,7 @@ NOT = re.compile(r'\b(?:cover|tribute (?:band|to)|pov|barricades?|fan ?cam|multi
 HEB = dict(x.split('=') for x in '''Gidi Gov=גידי גוב|Yehudit Ravitz=יהודית רביץ|Mashina=משינה|Ehud Banai=אהוד בנאי|Shlomo Artzi=שלמה ארצי|Monica Sex=מוניקה סקס|Kaveret=כוורת|Yehuda Poliker=יהודה פוליקר|Arik Einstein=אריק איינשטיין|Eviatar Banai=אביתר בנאי|Ethnix=אתניקס|Corinne Allal=קורין אלאל|Ariel Zilber=אריאל זילבר|Izhar Ashdot=יזהר אשדות|Knesiyat Hasechel=כנסיית השכל|Hayehudim=היהודים|Shalom Hanoch=שלום חנוך|T-Slam=תיסלם|Gazoz=להקת גזוז|Itzhak Klepter=יצחק קלפטר|Meir Banai=מאיר בנאי|Hachaverim shel Natasha=החברים של נטאשה|Etti Ankri=אתי אנקרי|Yigal Bashan=יגאל בשן|Berry Sakharof=ברי סחרוף|Assaf Amdursky=אסף אמדורסקי|Gali Atari=גלי עטרי|Eifo Hayeled=איפה הילד|Mercedes Band=מרסדס בנד|Alon Eder Velehaka=אלון עדר|Danny Sanderson=דני סנדרסון|Girafot=ג'ירפות|Aviv Geffen=אביב גפן|Rona Kenan=רונה קינן|Karolina=קרולינה|Meir Ariel=מאיר אריאל|Matti Caspi=מתי כספי|David Broza=דויד ברוזה|Yehoram Gaon=יהורם גאון|Yossi Banai=יוסי בנאי|Nurit Galron=נורית גלרון|Arkadi Duchin=ארקדי דוכין|Shlomo Gronich=שלמה גרוניך|Shotei Hanevuah=שוטי הנבואה|Teapacks=טיפקס|Yoni Rechter=יוני רכטר|Haparvarim=הפרברים|Riki Gal=ריקי גל|Shem-Tov Levi=שם טוב לוי|Beit Habubot=בית הבובות|Full Trunk=פול טראנק|Ninet Tayeb=נינט|Rami Kleinstein=רמי קלינשטיין|Ivri Lider=עברי לידר|Yoni Bloch=יוני בלוך|Avraham Tal=אברהם טל|Arik Sinai=אריק סיני|Shai Tsabari=שי צברי|Tomer Yosef=תומר יוסף|Guy Mazig=גיא מזיג|Jimbo J=ג'ימבו ג'יי'''.split('|'))      # the videos are named in Hebrew
 SEARCH = ['היהודים הופעה מלאה', 'ברי סחרוף הופעה מלאה', 'איפה הילד הופעה מלאה', 'נשף רוק הופעה מלאה', 'אביב גפן הופעה מלאה', 'מופע הארנבות של ד"ר קספר הופעה מלאה', 'רוק ישראלי מארח הופעה מלאה', 'שרים מאיר אריאל מופע מלא', 'קורין אלאל מופע מלא', 'ערן צור מארח הופעה מלאה', 'פורטיס סחרוף הופעה מלאה', 'משינה הופעה מלאה', 'אהוד בנאי הופעה מלאה', 'כאן 11 מופע שלם']
 BLOCK = {'5OlgPdKc9uw', 'q61EF1R0HVg', 'jtXBCz6diZY', 'oZdU2fPy6g4', 'h_-Qs-XHYQY', 'MXZt6s5T_gk', 'mvhDICxDppQ', 'QN0U47a3o2g', 'HuSbu10RVoM'}      # looked at: only sound, or not allowed outside YouTube
-RULES = 6          # raise it when the rules above change: what was found by the older ones is looked at again
+RULES = 7          # raise it when the rules above change: what was found by the older ones is looked at again
 log = []
 def say(*a): s = ' '.join(str(x) for x in a); log.append(s); print(s, flush=True)
 def get(url, n=2):
@@ -114,13 +114,22 @@ def moves(i):                                                    # sound over a 
     p = [Image.open(io.BytesIO(get('https://i.ytimg.com/vi/%s/%d.jpg' % (i, n)))).convert('L').resize((60, 45)) for n in (1, 2, 3)]
     d = lambda a, b: ImageStat.Stat(ImageChops.difference(a, b)).mean[0]
     return min(d(p[0], p[1]), d(p[1], p[2]), d(p[0], p[2])) > 4
-def about(i):                                                    # who, where, which songs: from the video's own description
-    try: h = get('https://www.youtube.com/watch?hl=en&v=' + i).decode('utf-8', 'replace')
+def about(i, t):                                                 # who, where, which songs: the few lines YouTube shows under a video in its search results
+    try: j = page('https://www.youtube.com/results?hl=en&search_query=' + urllib.parse.quote(t))
     except Exception: return ''
-    m = re.search(r'"shortDescription":("(?:[^"\\]|\\.)*")', h)
-    if not m: return ''
+    txt = ''
+    def walk(x):
+        nonlocal txt
+        if isinstance(x, list): [walk(v) for v in x]; return
+        if not isinstance(x, dict): return
+        v = x.get('videoRenderer')
+        if v and v.get('videoId') == i and not txt:
+            sn = v.get('descriptionSnippet') or ((v.get('detailedMetadataSnippets') or [{}])[0]).get('snippetText') or {}
+            txt = ''.join(r.get('text', '') for r in sn.get('runs', []))
+        for k in x: walk(x[k])
+    walk(j)
     keep = []; songs = []
-    for l in json.loads(m.group(1)).split('\n'):
+    for l in txt.split('\n'):
         l = re.sub(r'https?:\S+|#\S+|@\S+', '', l).strip(' -–|•◄►*~\t')
         if re.search(r'\d:\d\d', l):
             n = re.sub(r'[\[(]?\d*:?\d+:\d\d[\])]?|^\d+[.)]?\s', '', l).strip(' -–|.\t')
@@ -182,7 +191,7 @@ def find(path, limit=6):
         if why:
             if why not in ('length',): seen.add(i)
             continue
-        it = {'id': i, 't': tidy(t), 'y': y, 'min': m, 'q': 0, 'd': about(i) or name, 'a': TODAY, 'il': 1 if k == 'il' or re.search('[א-ת]', t) else 0}
+        it = {'id': i, 't': tidy(t), 'y': y, 'min': m, 'q': 0, 'd': about(i, t) or name, 'a': TODAY, 'il': 1 if k == 'il' or re.search('[א-ת]', t) else 0}
         items.append(it); ids.add(i); titles.add(key(it['t'])); per[name] = per.get(name, 0) + 1; added += 1; did.add(art); shows.append((art, y, m)); say('+', it['t'], '|', m, 'min |', name, '|', it['d'][:90])
     n = 0
     for i in sorted(ids):                                         # still there? two days in a row without it, and the card is hidden until it is back
