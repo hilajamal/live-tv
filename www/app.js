@@ -1645,10 +1645,16 @@
       }
     });
   }
-  // a station that is slow to begin but does send: opening it again only starts the wait from zero, so give it time (unless it has another link)
+  // a station that is slow to begin but does send: opening it again only starts the wait from zero, so give it time (unless it has
+  // another link). The newest Chrome wants about a minute of a plain MP3 stream before it makes a sound.
+  var slowMp3 = +(/Chrome\/(\d+)/.exec(navigator.userAgent) || [0, 0])[1] > 158;
   function radioSlow() {
-    if (current && current.radio && !feed && !hls && !video.error && video.networkState === 2 && srcPos >= order.length - 1) { clearTimeout(stallT); stallT = setTimeout(failSource, 12000); return; }
-    failSource();
+    var ch = current, t0 = Date.now();
+    (function more() {
+      if (current !== ch) return;
+      if (ch && ch.radio && !feed && !hls && !video.error && video.networkState === 2 && srcPos >= order.length - 1 && Date.now() - t0 < (slowMp3 ? 75000 : 12000)) { clearTimeout(stallT); stallT = setTimeout(more, 3000); return; }
+      failSource();
+    })();
   }
   function failSource() {
     if (!current) return;
