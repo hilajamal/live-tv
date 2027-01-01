@@ -1346,4 +1346,4 @@ html.touch body.radio.player.filmt #rnow{top:17%;bottom:auto}
 html.touch body.radio.player.filmt #rnow .rn-t{font-size:26px}
 html.touch body.radio.player.filmt #rnow .rn-time,html.touch body.radio.player.filmt #rnow .rn-d{font-size:17px;margin-top:8px}
 @media (orientation:landscape){html.touch body.radio.player.filmt #rnow{top:15%}html.touch body.radio.player.filmt #rnow .rn-t{font-size:22px}html.touch body.radio.player.filmt #rnow .rn-time,html.touch body.radio.player.filmt #rnow .rn-d{font-size:14px;margin-top:3px}html.touch body.radio.player.filmt #rnow .rn-d{display:none}}
-@media (orientation:landscape){html.touch body.radio.player.filmt #stage-mono,html.touch body.radio.player.filmt #eq{display:none}}
+@media (orientation:landscape){html.touch body.radio.player.filmt #stage-mono,html.touch body.radio.player.filmt #eq{display:none!important}}
