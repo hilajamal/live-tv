@@ -38,7 +38,12 @@ async def main():
                 await wt(2500)
             st = lambda: ev("(()=>{const v=document.getElementById('video');return {t:v.currentTime,d:v.duration,p:v.paused,m:v.muted,player:document.body.classList.contains('player'),now:document.getElementById('rnow').textContent,toast:document.getElementById('toast').textContent}})()")
             if not touch: await pg.screenshot(path='/tmp/charts_%s_0.png' % name)
-            await open_(0); s = await st(); res['plays, with its name: ' + s['now'][:40]] = s['player'] and not s['p'] and not s['m'] and s['t'] > .5 and 'יהודית רביץ' in s['now']
+            await open_(0)
+            for _ in range(12):
+                s = await st()
+                if s['t'] > .5: break
+                await wt(500)
+            res['plays, with its name: ' + s['now'][:40]] = s['player'] and not s['p'] and not s['m'] and s['t'] > .5 and 'יהודית רביץ' in s['now']
             await pg.screenshot(path='/tmp/charts_%s_1.png' % name.replace(' ', '_'))
             if touch:
                 await wt(2200)

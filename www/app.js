@@ -1509,7 +1509,7 @@
     var plain = function (why) {                                   // can't be read this way: the player gets the address itself, as before
       if (feed !== f) return; dlog('radio: plain player, ' + why); noFeed[url] = 1;
       if (f.got && !f.heard) { canFeed = false; save('tv.noFeed', Date.now()); }
-      feedStop(); clearTimeout(stallT); stallT = setTimeout(failSource, 5000); video.src = url; var p = video.play(); if (p && p.catch) p.catch(function () {});
+      feedStop(); clearTimeout(stallT); stallT = setTimeout(radioSlow, 5000); video.src = url; var p = video.play(); if (p && p.catch) p.catch(function () {});
     };
     f.plain = plain;
     var pump = function () {
@@ -1598,7 +1598,7 @@
     clearTimeout(stallT);
     // a film from a Jellyfin server: the server first has to prepare (convert) it, which can take a good while —
     // wait for it instead of giving up after a few seconds like on a live channel
-    stallT = setTimeout(failSource, ch.radio ? 5000 : ch.jfId ? 90000 : STALL_TIMEOUT);
+    stallT = setTimeout(ch.radio ? radioSlow : failSource, ch.radio ? 5000 : ch.jfId ? 90000 : STALL_TIMEOUT);
     if (ch.jfId) { status(''); jfLoad(ch.jfNative ? 'פותח את הסרט…' : 'השרת מכין את הסרט…'); }
     if (ch.jfNative && NV && mode !== 'browse') { nativeFilm(ch, orig); return; }
     // LG: a film from the server goes straight to the TV's own media pipeline (hardware HEVC/4K) through the page's
@@ -1644,6 +1644,11 @@
         toast('הקישו על המסך להפעלת קול');
       }
     });
+  }
+  // a station that is slow to begin but does send: opening it again only starts the wait from zero, so give it time (unless it has another link)
+  function radioSlow() {
+    if (current && current.radio && !feed && !hls && !video.error && video.networkState === 2 && srcPos >= order.length - 1) { clearTimeout(stallT); stallT = setTimeout(failSource, 12000); return; }
+    failSource();
   }
   function failSource() {
     if (!current) return;

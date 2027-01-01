@@ -50,13 +50,13 @@ async def one(b, name):
     if not await pg.evaluate("document.body.classList.contains('radio')"): await pg.evaluate("document.querySelector('[data-action=radio]').click()"); await pg.wait_for_timeout(2500)
     async def listen(key, sec):
         del other[:]; await pg.evaluate("k=>document.querySelector('.card[data-k=\"r.'+k+'\"]').click()", key)
-        r = await pg.evaluate("""async sec=>{const v=document.getElementById('video'),T=performance.now();let last=-1,run=0,S=[],on=0,keep=0,load=0;while(performance.now()-T<sec*1000){await new Promise(r=>setTimeout(r,100));const c=v.currentTime,adv=c>last+.01;last=c;if(!on&&adv)on=(performance.now()-T)/1000;else if(adv){if(run>=3)S.push([+((performance.now()-T)/1000).toFixed(0),+(run/10).toFixed(1)]);run=0}else if(on)run++;if(v.buffered.length)keep=Math.max(keep,v.buffered.end(v.buffered.length-1)-c);if(on&&/טוען/.test(document.getElementById('stage-status').textContent))load++}return {start:+on.toFixed(1),S,keep:Math.round(keep),load,src:v.currentSrc.slice(0,40),playing:!v.paused&&run<20}}""", sec)
+        r = await pg.evaluate("""async sec=>{const v=document.getElementById('video'),T=performance.now();let last=v.currentTime,run=0,S=[],on=0,keep=0,load=0;while(performance.now()-T<sec*1000){await new Promise(r=>setTimeout(r,100));const c=v.currentTime,adv=c>last+.01;last=c;if(!on&&adv)on=(performance.now()-T)/1000;else if(adv){if(run>=3)S.push([+((performance.now()-T)/1000).toFixed(0),+(run/10).toFixed(1)]);run=0}else if(on)run++;if(v.buffered.length)keep=Math.max(keep,v.buffered.end(v.buffered.length-1)-c);if(on&&/טוען/.test(document.getElementById('stage-status').textContent))load++}return {start:+on.toFixed(1),S,keep:Math.round(keep),load,src:v.currentSrc.slice(0,40),playing:!v.paused&&run<20}}""", sec)
         print('  ', name, key, r, flush=True); await pg.evaluate("tvBack()"); await pg.wait_for_timeout(500); return r
     own = name not in ('samsung that refuses', 'iphone')
     r = await listen('steady', 32); res['a 20 second outage is not heard'] = r['playing'] and (not r['S'] and not r['load'] and r['keep'] > 40 if own else True); res['starts quickly'] = 0 < r['start'] < (2.5 if own else 7)
     res['only this station is streamed'] = all('glz' in u for u in other)
-    r = await listen('lumpy', 42); res['late lumps: one or two gatherings, then smooth'] = r['playing'] and len(r['S']) <= 3 and len([x for x in r['S'] if x[0] > 25]) <= 1
-    r = await listen('closed', 40); res['a station the page may not read still plays'] = r['start'] > 0 and len([x for x in r['S'] if x[0] > 25]) <= 2
+    r = await listen('lumpy', 42); res['late lumps: one or two gatherings, then smooth'] = r['playing'] and len(r['S']) <= 3 and len([x for x in r['S'] if x[0] > 25 + r['start']]) <= 1
+    r = await listen('closed', 40); res['a station the page may not read still plays'] = r['start'] > 0 and len([x for x in r['S'] if x[0] > 25 + r['start']]) <= 2
     r = await listen('bad', 50); res['a bad link is left for the other one'] = r['playing'] and now.get('good', 0) > 0
     await pg.wait_for_timeout(300); res['no errors'] = not errs; await ctx.close()
     bad = [k for k, v in res.items() if not v]; print(name, 'OK' if not bad else 'FAIL ' + str(bad) + str(errs[:2]), flush=True); return not bad
