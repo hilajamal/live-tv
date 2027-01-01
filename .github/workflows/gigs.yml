@@ -22,11 +22,18 @@ jobs:
       - name: Look
         env: { PYTHONUNBUFFERED: '1' }
         run: pip install -q pillow && cp /tmp/found.json /tmp/before.json && (python3 tools/gigs_daily.py find /tmp/found.json || [ $? -eq 3 ])
+      - name: The Friday charts of Galgalatz (radio)
+        continue-on-error: true
+        run: |
+          cp www/charts.json /tmp/charts.json; git show FETCH_HEAD:charts.json > /tmp/c0.json 2>/dev/null && cp /tmp/c0.json /tmp/charts.json || true
+          cp /tmp/charts.json /tmp/charts0.json; python3 tools/charts_daily.py /tmp/charts.json
       - name: Keep it, and refresh the site if the list changed
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          cmp -s /tmp/found.json /tmp/before.json && exit 0
+          CC=$(cmp -s /tmp/charts.json /tmp/charts0.json && echo 0 || echo 1)
+          git cat-file -e FETCH_HEAD:charts.json 2>/dev/null || CC=1
+          cmp -s /tmp/found.json /tmp/before.json && [ $CC = 0 ] && exit 0
           CH=$(python3 -c "import json;f=lambda p:(lambda d:[[i['id'] for i in d.get('items',[])],sorted(k for k,v in d.get('gone',{}).items() if len(v)>1)])(json.load(open(p)));print(int(f('/tmp/found.json')!=f('/tmp/before.json')))")
-          mkdir /tmp/d && cd /tmp/d && git init -q -b gigs-data && cp /tmp/found.json found.json && git add . && git -c user.name=hila-tv -c user.email=actions@users.noreply.github.com commit -qm "Concerts found until $(date +%F)"
+          mkdir /tmp/d && cd /tmp/d && git init -q -b gigs-data && cp /tmp/found.json found.json && cp /tmp/charts.json charts.json && git add . && git -c user.name=hila-tv -c user.email=actions@users.noreply.github.com commit -qm "Concerts found until $(date +%F)"
           git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gigs-data
-          if [ "$CH" = 1 ] && [ "$GITHUB_REF_NAME" = main ]; then gh workflow run pages.yml --ref main -R "$GITHUB_REPOSITORY"; fi
+          if [ "$CH$CC" != 00 ] && [ "$GITHUB_REF_NAME" = main ]; then gh workflow run pages.yml --ref main -R "$GITHUB_REPOSITORY"; fi

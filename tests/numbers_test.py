@@ -44,13 +44,13 @@ async def main():
     for _ in range(3): await pg.keyboard.press('PageUp'); await pg.wait_for_timeout(1200)
     a=await osd(); print('14 up×3 ->', a); ok &= a.startswith('99 ')
     await pg.keyboard.press('Escape'); await pg.wait_for_timeout(500)
-    # radio: neighbours pre-started, switch is instant (the warm stream is used, no new load)
+    # radio: only the station that is heard is streamed; the switch is still quick
     await pg.evaluate("document.querySelector('[data-action=radio]').click()"); await pg.wait_for_timeout(1500)
     await pg.keyboard.press('Enter'); await pg.wait_for_timeout(3000)
-    await pg.keyboard.press('PageUp'); await pg.wait_for_timeout(250)
+    await pg.keyboard.press('PageUp'); await pg.wait_for_timeout(1500)
     r=await pg.evaluate("({playing: document.getElementById('stage').classList.contains('playing'), videoIdle: !document.getElementById('video').getAttribute('src'), title: document.getElementById('osd-title').textContent})")
-    print('radio switch after 250ms:', r)
-    if ENGINE=='chromium': ok &= r['playing'] and r['videoIdle']
+    print('radio switch after 1.5s:', r)
+    if ENGINE=='chromium': ok &= r['playing'] and not r['videoIdle']
     print('errors:', errs); ok &= not errs
     print('NUMBERS', 'PASS' if ok else 'FAIL')
     await b.close()

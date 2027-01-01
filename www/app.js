@@ -577,10 +577,50 @@
     groupList().forEach(function (g) {
       if (!groups[g] || groups[g].length === all.length) return;
       rows.push({ title: GH[g], items: groups[g] });
-      if (g === 'main') { var sr = sportRow(); if (sr) rows.push(sr); }
+      if (g === 'main') { var sr = isRadio() ? chartsRow() : sportRow(); if (sr) rows.push(sr); }
     });
     // the full list goes last: at the top it would just repeat the first category
     rows.push({ title: isRadio() ? 'כל התחנות' : 'כל הערוצים', items: all });
+  }
+
+  // ---------- radio: the charts Galgalatz broadcast on Fridays, whole, from the station's own podcasts ----------
+  // the list is a file on the site, looked at every day by the job on GitHub: a new chart appears without a new version
+  var charts = null, chartsBusy = false;
+  function chartsRow() {
+    if (settings.country !== 'IL') return null;
+    if (!charts) { var c = load('tv.charts', null); if (c && c.length) charts = c; chartsLoad(); if (!charts) return null; }
+    var pos = vodPos();
+    return { title: '🏆 מצעדי יום שישי של גלגלצ', charts: true, items: charts.map(function (x) {
+      var p = pos['chart:' + x.id], D = x.day.split('-'), h = Math.floor(x.min / 60), m = x.min % 60;
+      return { key: 'chart:' + x.id, name: x.t, num: '', cats: [], flags: [], sources: [], logo: '', mono: '🏆', chart: x, pct: p && p.d ? Math.round(p.t / p.d * 100) : 0,
+        when: +D[2] + '.' + +D[1] + '.' + D[0], len: (h > 2 ? h + ' שעות' : h === 2 ? 'שעתיים' : 'שעה') + (m ? ' ו-' + m + ' דק׳' : '') };
+    }) };
+  }
+  function chartsLoad() {
+    if (chartsBusy) return; chartsBusy = true; setTimeout(function () { chartsBusy = false; }, 3600e3);
+    fetchText(UPDATE_BASE + 'charts.json?t=' + Math.floor(Date.now() / 6e5)).then(function (t) {
+      var L = JSON.parse(t).items; if (!L || !L.length) return; var same = JSON.stringify(L) === JSON.stringify(charts); charts = L; save('tv.charts', L);
+      if (!same && isRadio() && mode === 'browse' && rows.length) chartsPaint(focusedChannel() && focusedChannel().key);
+    }).catch(function () { chartsBusy = false; });
+  }
+  function chartsPaint(key) {
+    var z = focus.zone; buildRows(); rendered = {}; renderRows();
+    for (var r = 0; r < rows.length; r++) for (var c = 0; c < rows[r].items.length; c++) if (rows[r].items[c].key === key) { focus.r = r; focus.c = c; focus.zone = z; applyFocus(); return; }
+    focus.r = Math.min(focus.r, rows.length - 1); applyFocus();
+  }
+  function chartCardHTML(ch) {
+    return '<div class="card chcard" data-k="' + esc(ch.key) + '" style="background:linear-gradient(150deg,hsl(' + hue(ch.name.split(',')[0]) + ',55%,30%),#1a0a10)"><div class="cc-t">' + esc(ch.name) + '</div><div class="cc-s">' + esc(ch.when) + '</div>' + (ch.pct ? '<i class="jc-bar"><b style="width:' + ch.pct + '%"></b></i>' : '') + '</div>';
+  }
+  function chartPlay(x) {
+    var key = 'chart:' + x.id, p = vodPos()[key], at = p && p.t > 30 ? p.t : 0;
+    startEpisode({ key: key, name: x.t, vod: true, chart: x, fromMain: true, prog: 'גלגלצ' + (x.h ? ' · ' + x.h : ''), sources: [x.u], cats: [], flags: [], logo: '', num: '', mono: '🏆' }, at);
+    renderRadioNow(current);
+    if (at) toast('ממשיך מ-' + fmtClock(at));
+  }
+  function chartNext(x) {                                            // a chart in parts: from 100-81 on to 80-61, and so to the top
+    var b = function (y) { return y.t.split(/[,:]/)[0]; }, n = function (y) { var m = /(?:מקומות |: )(\d+)/.exec(y.t); return m ? +m[1] : 0; }, best = null;
+    (charts || []).forEach(function (y) { if (b(y) === b(x) && n(y) && n(y) < n(x) && n(x) <= 100 && Math.abs(new Date(y.day) - new Date(x.day)) < 20 * 864e5 && (!best || n(y) > n(best))) best = y; });
+    return best;
   }
 
   // "carry on watching" from the VOD server, right on the channels screen: one OK and the film goes on
@@ -599,6 +639,7 @@
   }
   function cardHTML(ch) {
     if (ch.jfCard) return jfCardHTML(ch);
+    if (ch.chart) return chartCardHTML(ch);
     if (ch.spCard) return spCardHTML(ch);
     var logo = ch.logo
       ? '<img loading="lazy" src="' + esc(ch.logo) + '" onload="logoFit(this)" onerror="this.parentNode.innerHTML=\'<span class=mono>' + esc(monoOf(ch)) + '</span>\'">'
@@ -718,6 +759,13 @@
       clearTimeout(previewT); stopPlayback(); setStageLogo(ch);
       return;
     }
+    if (ch.chart) {
+      $('hero-title').textContent = ch.name; $('hero-num').textContent = 'גלגלצ · ' + ch.when; $('hero-tags').innerHTML = '<span class="tag">' + esc(ch.len) + '</span>'; $('hero-sub').textContent = ch.chart.h ? 'עם ' + ch.chart.h : '';
+      $('hero-epg').innerHTML = ''; $('hero-epg').style.display = 'none';
+      if (mode !== 'browse') return;
+      clearTimeout(previewT); stopPlayback(); setStageLogo(ch);
+      return;
+    }
     $('hero-title').textContent = ch.name;
     $('hero-num').textContent = (ch.radio ? 'תחנה ' : 'ערוץ ') + ch.num;
     var tags = ch.cats.map(function (c) { return '<span class="tag">' + esc(CAT_HE[c] || c) + '</span>'; });
@@ -747,6 +795,10 @@
   function renderRadioNow(ch) {
     rnowCh = ch || rnowCh; ch = rnowCh;
     var el = $('rnow'); if (!el) return;
+    if (ch && ch.chart) {
+      var cx = ch.chart, cd = cx.day.split('-');
+      el.innerHTML = '<div class="rn-t">' + esc(cx.t) + '</div><div class="rn-time">' + (cx.h ? esc('עם ' + cx.h) + ' · ' : '') + +cd[2] + '.' + +cd[1] + '.' + cd[0] + '</div>' + (cx.d ? '<div class="rn-d">' + esc(cx.d) + '</div>' : ''); return;
+    }
     if (!ch || !ch.radio) { el.innerHTML = ''; return; }
     var nn = nowNext(ch), h = '';
     if (nn && nn.now) {
@@ -843,6 +895,7 @@
   // 4. neighbours are pre-warmed: DNS/TLS/redirects resolved before you press the key
   // 5. the source that worked last time is tried first
   // 6. rapid presses only show the banner; the stream starts once you stop on a channel
+  var RADIO_HLS = { liveSyncDurationCount: 5, liveMaxLatencyDurationCount: 30, maxBufferLength: 40, levelLoadingMaxRetry: 4, fragLoadingMaxRetry: 6 };      // sound is small: half a minute is kept
   var HLS_CFG = {
     enableWorker: true, lowLatencyMode: false, autoStartLoad: false,
     startLevel: -1, testBandwidth: false, abrEwmaDefaultEstimate: 4000000, abrBandWidthUpFactor: 0.8, capLevelToPlayerSize: false,
@@ -1074,6 +1127,7 @@
     } catch (e) { delete warming[u]; }
   }
   function warmAround(list, ch, deep) {
+    if (ch && ch.radio) return;                                   // radio: nothing but the station that is heard
     if (!list || !ch) return;
     var i = list.indexOf(ch), n = list.length;
     if (i < 0 || n < 2) return;
@@ -1422,11 +1476,10 @@
     if (video.videoWidth > 0 && framesShown() !== 0) return;
     liveNative(ch);
   }, 400);
-  function killHls() { if (hls) { try { hls.destroy(); } catch (e) {} hls = null; } }
+  function killHls() { feedStop(); if (hls) { try { hls.destroy(); } catch (e) {} hls = null; } }
   function stopPlayback() {
     clearTimeout(stallT);
     killHls(); stopActiveAudio();
-    Object.keys(radioWarm).forEach(function (k) { dropAudio(radioWarm[k].a); delete radioWarm[k]; });
     video.removeAttribute('src'); try { video.load(); } catch (e) {}
     video.classList.remove('on', 'switching'); stage.classList.remove('playing');
     current = null;
@@ -1434,35 +1487,91 @@
   function status(msg) { if (current && noShow[current.key] && mode === 'player') msg = noShow[current.key];      // stays, instead of a message popping up again and again
     var s = $('stage-status'); s.textContent = msg || ''; s.classList.toggle('show', !!msg); }
 
-  var radioWarm = {}, activeAudio = null;
-  var canWarmAudio = !isTizen && !isIOS;
+  var activeAudio = null;
+  // ---------- radio without gaps ----------
+  // A station sends its last half minute or minute at once, and then goes on in lumps. A TV's own player keeps only a
+  // second or two of it, so every late lump was a gap. Here the app reads the station itself and keeps all it was sent.
+  var feed = null, noFeed = {};
+  var canFeed = !isIOS && typeof window.fetch === 'function' && typeof window.MediaSource === 'function' && typeof window.ReadableStream === 'function' && MediaSource.isTypeSupported('audio/mpeg') &&
+    Date.now() - (load('tv.noFeed', 0) || 0) > 7 * 86400e3;       // a TV that can't play sound this way: remembered for a week
+  function feedStop() {
+    var f = feed; if (!f) return; feed = null; clearInterval(f.tick);
+    try { if (f.rd) f.rd.cancel().catch(function () {}); } catch (e) {}
+    try { URL.revokeObjectURL(f.src); } catch (e) {}
+  }
+  function ahead() {
+    var b = video.buffered, t = video.currentTime;
+    for (var i = 0; i < b.length; i++) if (b.start(i) <= t + .3 && b.end(i) > t) return b.end(i) - t;
+    return 0;
+  }
+  function feedStart(url) {
+    var ms = new MediaSource(), f = feed = { url: url, q: [], sb: null, rd: null, at: Date.now(), again: 0, got: false };
+    var plain = function (why) {                                   // can't be read this way: the player gets the address itself, as before
+      if (feed !== f) return; dlog('radio: plain player, ' + why); noFeed[url] = 1;
+      if (f.got && !f.heard) { canFeed = false; save('tv.noFeed', Date.now()); }
+      feedStop(); clearTimeout(stallT); stallT = setTimeout(failSource, 5000); video.src = url; var p = video.play(); if (p && p.catch) p.catch(function () {});
+    };
+    f.plain = plain;
+    var pump = function () {
+      if (feed !== f || !f.sb || f.sb.updating || ms.readyState !== 'open') return;
+      try {
+        if (video.currentTime > 90 && f.sb.buffered.length && f.sb.buffered.start(0) < video.currentTime - 60) { f.sb.remove(0, video.currentTime - 30); return; }
+        if (f.q.length) f.sb.appendBuffer(f.q.shift());
+      } catch (e) { plain(e.name || e); }
+    };
+    var open = function () {
+      var t0 = Date.now(), lost = function (why) {
+        if (feed !== f) return; f.rd = null;
+        if (!f.got) { plain(why); return; }
+        if (f.again++ > 5) { feedStop(); failSource(); return; }
+        dlog('radio: line lost, again');                          // what was kept goes on playing meanwhile
+        setTimeout(function () { if (feed === f) open(); }, Math.max(1000, Math.min(20000, (ahead() - 4) * 1000)));
+      };
+      fetch(url, { cache: 'no-store' }).then(function (res) {
+        if (feed !== f) { try { res.body.cancel(); } catch (e) {} return; }
+        var ty = (res.headers.get('content-type') || '').toLowerCase(), mime = /aac/.test(ty) ? 'audio/aac' : /mpeg|mp3/.test(ty) ? 'audio/mpeg' : '';
+        if (!res.ok || !res.body || !mime || !MediaSource.isTypeSupported(mime)) { try { res.body.cancel(); } catch (e) {} lost('type ' + ty + ' ' + res.status); return; }
+        if (!f.sb) { f.sb = ms.addSourceBuffer(mime); try { f.sb.mode = 'sequence'; } catch (e) {} f.sb.addEventListener('updateend', pump); f.sb.addEventListener('error', function () { plain('can\'t decode'); }); }
+        var rd = f.rd = res.body.getReader();
+        var read = function () {
+          if (feed !== f) { try { rd.cancel(); } catch (e) {} return; }
+          if (ahead() > 240) { setTimeout(read, 2000); return; }     // paused for long: enough is kept
+          rd.read().then(function (x) {
+            if (feed !== f) return;
+            if (x.done) { lost('ended'); return; }
+            f.got = true; if (Date.now() - t0 > 60000) f.again = 0;
+            f.q.push(x.value); pump(); read();
+          }).catch(function (e) { lost(e && e.name); });
+        };
+        read();
+      }).catch(function (e) { lost(e && e.name); });
+    };
+    ms.addEventListener('sourceopen', function () { if (feed === f && !f.sb) open(); });
+    f.src = URL.createObjectURL(ms); video.src = f.src;
+  }
+  // a gap all the same: a few seconds are gathered once, instead of a gap every few seconds; if it goes on, the station's next link
+  var rg = { ch: null, on: 0, n: 0, last: 0, hops: 0, hold: 0 };
+  function radioGap() {
+    var ch = current; if (!ch || !ch.radio || ts || pausedAt || document.hidden || mir.g || rg.hold) return;
+    if (rg.ch !== ch || !rg.on || Date.now() - rg.on < 1000) return;
+    rg.n = Date.now() - rg.last < 90000 ? rg.n + 1 : 1; rg.last = Date.now(); rg.on = 0; dlog('radio gap ' + rg.n + ' ' + ch.name + ' src ' + (srcPos + 1));
+    if (rg.n >= 3 && order.length > 1 && rg.hops < order.length - 1) {
+      rg.n = 0; rg.hops++; if (goodSrc[ch.key] === order[srcPos]) { delete goodSrc[ch.key]; save('tv.goodSrc', goodSrc); }
+      srcPos = (srcPos + 1) % order.length; killHls(); trySource(); return;
+    }
+    var t0 = Date.now(), want = Math.min(8, 2 + rg.n * 2), me = rg.hold = t0;
+    video.pause();
+    var wait = setInterval(function () {
+      if (current !== ch || ts || rg.hold !== me) { clearInterval(wait); if (rg.hold === me) rg.hold = 0; return; }
+      if (pausedAt) { clearInterval(wait); rg.hold = 0; status(''); return; }
+      var own = feed || hls;                                       // the page knows how much is kept; otherwise the time decides
+      if (own ? ahead() < want && Date.now() - t0 < 15000 : Date.now() - t0 < want * 1000) return;
+      clearInterval(wait); rg.hold = 0; var p = video.play(); if (p && p.catch) p.catch(function () { if (current === ch) trySource(); });
+    }, 200);
+  }
   function setMuted(m) { video.muted = m; if (activeAudio) activeAudio.muted = m; }
   function dropAudio(a) { try { a.pause(); a.removeAttribute('src'); a.load(); } catch (e) {} }
   function stopActiveAudio() { if (activeAudio) { dropAudio(activeAudio); activeAudio = null; } }
-  function warmRadioNeighbours() {
-    if (!canWarmAudio || !current || !current.radio) return;
-    var list = currentList || all, i = list.indexOf(current); if (i < 0) return;
-    var keep = {};
-    [1, -1].forEach(function (d) {
-      var ch = list[(i + d + list.length) % list.length]; if (!ch || ch === current) return;
-      keep[ch.key] = 1;
-      if (radioWarm[ch.key]) return;
-      // the link that worked before first, then the station's other direct links; a broken one moves on to the next
-      var cands = sourcesFor(ch).filter(function (x) { return !isM3U8(x); });
-      if (goodSrc[ch.key] && cands.indexOf(goodSrc[ch.key]) > 0) cands = [goodSrc[ch.key]].concat(cands.filter(function (x) { return x !== goodSrc[ch.key]; }));
-      if (!cands.length) return;
-      var a = new Audio(), w = { a: a, u: '', k: 0 };
-      a.preload = 'auto'; a.muted = true;
-      function next() {
-        if (w.k >= cands.length) { dropAudio(a); if (radioWarm[ch.key] === w) delete radioWarm[ch.key]; return; }
-        w.u = cands[w.k++]; a.src = w.u;
-        var pr = a.play(); if (pr && pr.catch) pr.catch(function () {});
-      }
-      a.addEventListener('error', function () { if (radioWarm[ch.key] === w) next(); });
-      radioWarm[ch.key] = w; next();
-    });
-    Object.keys(radioWarm).forEach(function (k) { if (!keep[k]) { dropAudio(radioWarm[k].a); delete radioWarm[k]; } });
-  }
   function play(ch, list, preview) {
     if (nat.on || nat.pending) nativeOff(false);
     stopActiveAudio();
@@ -1485,23 +1594,11 @@
     var orig = order[srcPos], fin = finalUrl(orig);
     var url = fin || orig; usedResolved = !!fin;
     streamUrl = url;
-    var ww = radioWarm[ch.key], w = ww && ww.a;
-    if (ch.radio && w && !w.paused && w.readyState >= 2) {     // already playing silently: just turn it up
-      delete radioWarm[ch.key];
-      if (goodSrc[ch.key] !== ww.u) { goodSrc[ch.key] = ww.u; save('tv.goodSrc', goodSrc); }
-      var wi = order.indexOf(ww.u); if (wi >= 0) srcPos = wi;
-      try { video.pause(); video.removeAttribute('src'); video.load(); } catch (e) {}
-      killHls();
-      activeAudio = w; w.muted = video.muted;
-      clearTimeout(stallT);
-      w.onerror = function () { if (activeAudio === w) { stopActiveAudio(); failSource(); } };
-      onStarted();
-      return;
-    }
+    feedStop();
     clearTimeout(stallT);
     // a film from a Jellyfin server: the server first has to prepare (convert) it, which can take a good while —
     // wait for it instead of giving up after a few seconds like on a live channel
-    stallT = setTimeout(failSource, ch.radio ? 3000 : ch.jfId ? 90000 : STALL_TIMEOUT);
+    stallT = setTimeout(failSource, ch.radio ? 5000 : ch.jfId ? 90000 : STALL_TIMEOUT);
     if (ch.jfId) { status(''); jfLoad(ch.jfNative ? 'פותח את הסרט…' : 'השרת מכין את הסרט…'); }
     if (ch.jfNative && NV && mode !== 'browse') { nativeFilm(ch, orig); return; }
     // LG: a film from the server goes straight to the TV's own media pipeline (hardware HEVC/4K) through the page's
@@ -1510,10 +1607,10 @@
     var lgNative = isWebOS && (ch.jfId ? !ch.lgWeb : lgLive[ch.key] === 1) && video.canPlayType('application/vnd.apple.mpegurl') !== '';
     if (isM3U8(orig) && hlsOK && !lgNative) {
       // Samsung's media pipeline doesn't take a new stream on a live player: start a fresh one per channel there
-      if (hls && (isTizen || ch.jfId || hls.jfMode)) killHls();
+      if (hls && (isTizen || ch.jfId || hls.jfMode || !!hls.radioMode !== !!ch.radio)) killHls();
       if (!hls) {
-        hls = new Hls(ch.jfId ? Object.assign({}, HLS_CFG, JF_HLS) : HLS_CFG);
-        hls.jfMode = !!ch.jfId;
+        hls = new Hls(ch.jfId ? Object.assign({}, HLS_CFG, JF_HLS) : ch.radio ? Object.assign({}, HLS_CFG, RADIO_HLS) : HLS_CFG);
+        hls.jfMode = !!ch.jfId; hls.radioMode = !!ch.radio;
         hls.on(Hls.Events.ERROR, function (_, d) { if (d.fatal) {
           if (!ch.jfId && current === ch && /IncompatibleCodecs|AddCodec/i.test(d.details || '') && order.length > 1 && nextLink()) return; lastErr = d.details + (d.response && d.response.code ? ' ' + d.response.code : ''); dlog('hls ' + lastErr); failSource(); } });
         hls.on(Hls.Events.LEVEL_SWITCHED, function () { setTimeout(applyQuality, 0); });
@@ -1538,7 +1635,7 @@
       failSource(); return;
     } else {
       killHls();
-      video.src = url;
+      if (ch.radio && canFeed && !noFeed[url]) feedStart(url); else video.src = url;
     }
     var p = video.play();
     if (p && p.catch) p.catch(function (err) {
@@ -1550,6 +1647,7 @@
   }
   function failSource() {
     if (!current) return;
+    if (feed && feed.got) { feed.plain('no sound'); return; }
     if (mir.swap && mir.swap.ch === current) { mirUnswap(); return; }
     if (isWebOS && !hls && !current.jfId && lgLive[current.key] === 1) { lgLive[current.key] = 0; save('tv.live.lg2', lgLive); trySource(); return; }   // the TV's pipeline refused it
     if (isTouch && current.jfId && !current.jfNative && (current.jfTry || 0) < (current.jfDirect ? 2 : 5)) {      // the server isn't ready yet, or the line dropped: the same film again, the loading screen stays
@@ -1595,6 +1693,7 @@
     video.classList.remove('switching');
     video.classList.add('on'); stage.classList.add('playing');
     if (!current) return;
+    if (current.radio) { if (feed) feed.heard = true; if (rg.ch !== current) { rg.ch = current; rg.n = rg.hops = rg.hold = 0; } rg.on = Date.now(); }
     delete dead[current.key];
     if (goodSrc[current.key] !== order[srcPos]) { goodSrc[current.key] = order[srcPos]; save('tv.goodSrc', goodSrc); }
     if (mode === 'player') { warmAround(currentList, current, true); keepWarm(); }
@@ -1609,7 +1708,6 @@
     }
     applyQuality();
     updateRes();
-    warmRadioNeighbours();
   }
   // show the real resolution being played
   function updateRes() {
@@ -1621,7 +1719,8 @@
     }
   }
   video.addEventListener('resize', updateRes);
-  video.addEventListener('error', function () { if (!hls && current && video.getAttribute('src')) failSource(); });
+  video.addEventListener('error', function () { if (feed) { feed.plain('player error'); return; } if (!hls && current && video.getAttribute('src')) failSource(); });
+  video.addEventListener('waiting', radioGap);
   video.addEventListener('waiting', function () { if (mode === 'player' && !video.classList.contains('switching')) status('טוען…'); });
 
   var markedKey = null;
@@ -1640,6 +1739,7 @@
   function enterPlayer(ch, list) {
     clearTimeout(previewT);
     if (ch.spCard) { spOK(ch); return; }
+    if (ch.chart) { chartPlay(ch.chart); return; }
     if (ch.jfCard) { jfFromMain = true; jfPlay(ch.jfCard, ch.jfCard.t); jfFromMain = false; return; }
     if (mode === 'browse') growCard();
     var nl = byNum(); if (nl.indexOf(ch) >= 0) list = nl;
@@ -2227,7 +2327,7 @@
   // ---------- favorites ----------
   function isFav(ch) { return !!ch && favs.indexOf(ch.key) >= 0; }
   function toggleFav(ch) {
-    if (!ch || ch.vod || ch.jfCard) return;
+    if (!ch || ch.vod || ch.jfCard || ch.chart) return;
     var i = favs.indexOf(ch.key);
     if (i >= 0) { favs.splice(i, 1); toast('הוסר מהמועדפים'); } else { favs.unshift(ch.key); toast('★ נוסף למועדפים'); }
     save('tv.favs', favs);
@@ -2668,6 +2768,7 @@
   var awayAt = 0;
   function isLiveNow() { return !!(current && !current.vod && !ts && !pausedAt); }   // catch-up, or a pause of yours: continue where you were
   function liveLag() {
+    if (current && current.radio && !hls) return 0;               // a plain radio stream has no known end: its "lag" is a made-up number, and the station was opened again every 15 seconds
     if (nat.on || nat.pending) return 0;                          // the TV's own player keeps to the broadcast itself; its clock can't be compared
     try {
       if (hls && hls.latency != null && isFinite(hls.latency) && hls.latency > 0) return hls.latency;
@@ -2770,6 +2871,7 @@
     }
     focus = { zone: 'rows', r: hit.r, c: hit.c, top: 0 };
     applyFocus();
+    if (hit.ch.chart || hit.ch.jfCard || hit.ch.spCard) { enterPlayer(hit.ch, rows[hit.r].items); return; }      // not a channel: a chart, a film to carry on with, a game
     if (isTouch) {                       // phone/tablet: play in the top player, with sound
       setMuted(false);
       if (!current || current.key !== hit.ch.key) play(hit.ch, rows[hit.r].items, false);
@@ -4020,6 +4122,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
     stopPlayback(); if (isTouch && was && was.jfId) jfKill(was.jfSess); $('tsbar').innerHTML = ''; clearInterval(tsTimer); document.body.classList.remove('cu', 'ts');
     document.body.classList.remove('player'); $('osd').classList.remove('show');
     leaveFullscreen();
+    if (was && was.chart) { mode = 'browse'; vodShow(false); chartsPaint(was.key); return; }
     if (was && was.fromMain) { mode = 'browse'; vodShow(false); jfMainRefresh(); return; }
     mode = 'vod'; vodShow(true);
     if (vodLevel === 1) { $('vod-eps').classList.remove('hidden'); renderEps(); } else renderVod();
@@ -4038,7 +4141,7 @@ $('vod-title').innerHTML = icTitle(src === 'jf' ? '🎞 VOD' + (jf && jf.sn ? ' 
       focus.r = Math.min(focus.r, rows.length - 1); applyFocus();
     });
   }
-  video.addEventListener('ended', function () { if (current && current.vod) { var m = vodPos(); delete m[current.key]; save('tv.vodpos', m); } if (current && current.vod && mode === 'player') { toast('הסתיים'); exitVodPlayer(); } });
+  video.addEventListener('ended', function () { if (current && current.vod) { var m = vodPos(); delete m[current.key]; save('tv.vodpos', m); } var cn = current && current.chart && mode === 'player' && chartNext(current.chart); if (cn) { toast('ממשיך: ' + cn.t); chartPlay(cn); return; } if (current && current.vod && mode === 'player') { toast('הסתיים'); exitVodPlayer(); } });
   function vodSeek(sec) {
     var d = video.duration || 0, t = Math.max(0, Math.min((d || 1e9) - 2, video.currentTime + sec));
     video.currentTime = t; showTs();

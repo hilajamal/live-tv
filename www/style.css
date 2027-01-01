@@ -1334,3 +1334,16 @@ html.touch #vod.gigs .vc .vt{font-size:23px;padding:10px 12px 14px}
 #gig-top button{font-size:19px}#gig-t{font-size:20px}
 #vod.gigs #vod-title{white-space:nowrap;flex:none}
 html.touch #vod.gigs .vr h3{font-size:27px;letter-spacing:-.01em}
+
+/* radio: the Friday charts — a card of words, large */
+.card.chcard{padding:16px;box-sizing:border-box;overflow:hidden}
+.chcard .cc-t{font-size:30px;font-weight:800;line-height:1.18;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;color:#fff}
+.chcard .cc-s{position:absolute;right:16px;bottom:12px;font-size:22px;color:#f3c79c}
+html.touch .card.chcard{padding:10px 12px;width:182px;height:116px;flex-basis:182px}
+html.touch .chcard .cc-t{font-size:19px}
+html.touch .chcard .cc-s{right:10px;bottom:8px;font-size:16px}
+html.touch body.radio.player.filmt #rnow{top:17%;bottom:auto}
+html.touch body.radio.player.filmt #rnow .rn-t{font-size:26px}
+html.touch body.radio.player.filmt #rnow .rn-time,html.touch body.radio.player.filmt #rnow .rn-d{font-size:17px;margin-top:8px}
+@media (orientation:landscape){html.touch body.radio.player.filmt #rnow{top:15%}html.touch body.radio.player.filmt #rnow .rn-t{font-size:22px}html.touch body.radio.player.filmt #rnow .rn-time,html.touch body.radio.player.filmt #rnow .rn-d{font-size:14px;margin-top:3px}html.touch body.radio.player.filmt #rnow .rn-d{display:none}}
+@media (orientation:landscape){html.touch body.radio.player.filmt #stage-mono,html.touch body.radio.player.filmt #eq{display:none}}

@@ -26,6 +26,9 @@ jobs:
       - name: Concerts, the list with what was found lately
         continue-on-error: true
         run: git fetch -q origin gigs-data && git show FETCH_HEAD:found.json > /tmp/found.json && python3 tools/gigs_daily.py merge /tmp/found.json www/gigs.json
+      - name: The Friday charts of Galgalatz, as of this morning
+        continue-on-error: true
+        run: git fetch -q origin gigs-data && git show FETCH_HEAD:charts.json > /tmp/charts.json && python3 -c "import json;assert len(json.load(open('/tmp/charts.json'))['items'])>9" && cp /tmp/charts.json www/charts.json
       - name: TiviMate list matched to the free Israel guide
         continue-on-error: true
         timeout-minutes: 5
